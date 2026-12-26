@@ -172,6 +172,18 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// Lo mismo, para la pantalla: se está escaneando en modo "solo captura" con la PC.
     @Published var pcCapture = false
 
+    /// Dónde se procesa el escaneo: en la PC (el iPhone solo captura) o en el propio iPhone (modelo STEP).
+    /// Solo se cambia antes de empezar un escaneo nuevo; se recuerda entre sesiones.
+    @Published var processMode: ProcessMode = ProcessMode(rawValue: UserDefaults.standard.string(forKey: "modoProceso") ?? "") ?? .pc {
+        didSet { UserDefaults.standard.set(processMode.rawValue, forKey: "modoProceso") }
+    }
+    /// Arma el modelo STEP en el iPhone a partir de las fotos y la profundidad grabadas.
+    let modeler = PhoneModeler()
+    /// El escaneo en curso se procesa en el iPhone: no se manda nada a la PC y todo se graba aquí. Solo en `queue`.
+    private var activePhoneMode = false
+    /// La cámara se queda en pausa mientras el iPhone arma el modelo (ahorra batería y memoria).
+    private var cameraHeldForModel = false
+
     /// Al abrir/cerrar Revisar 3D en pleno escaneo: la sesión de ARKit no se pausa (así no se corren los objetos al seguir).
     func setReviewing(_ on: Bool) { queue.async { self.reviewing = on } }
     private var sessionName = ""        // solo en el hilo principal
@@ -216,7 +228,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         link.onMesh = { [weak self] data in self?.receiveLiveMesh(data) }
         link.onConnected = { [weak self] in
             guard let self else { return }
-            if self.isScanning { self.link.sendStart(name: self.currentSessionName()) }
+            if self.isScanning && self.processMode == .pc { self.link.sendStart(name: self.currentSessionName()) }
             if !self.measure.measures.isEmpty { self.sendMeasures(self.measure.measures) }
             if !self.focus.zones.isEmpty { self.sendZones(self.focus.zones) }
         }
@@ -281,14 +293,15 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         isScanning = start
         if !start { guide = nil }
         if start && sharpCapture { CameraTuning.apply(sharp: true) }
-        if start && link.isConnected { link.sendStart(name: currentSessionName()) }
+        let phone = processMode == .phone
+        if start && link.isConnected && !phone { link.sendStart(name: currentSessionName()) }
         let voxel = Float(voxelSizeCm / 100.0)
         let depth = Float(maxDepth)
         let conf: UInt8 = highConfidenceOnly ? 2 : 1
         let minObs = UInt16(max(1, minObservations))
         let smooth = smoothDepth
-        let rgbd = recordRGBD
-        let pcMode = streamToPC && link.isConnected
+        let rgbd = recordRGBD || phone              // el modelo del iPhone se arma con las fotos y la profundidad grabadas
+        let pcMode = streamToPC && link.isConnected && !phone
         queue.async {
             self.activeSmooth = smooth
             self.activeRecordRGBD = rgbd
@@ -303,6 +316,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             }
             if start && self.sums.isEmpty {
                 // el modo se decide al empezar un escaneo nuevo y se conserva hasta borrarlo
+                self.activePhoneMode = phone
                 self.lightMode = pcMode
                 self.activeVoxel = pcMode ? 0.02 : voxel
                 DispatchQueue.main.async { self.pcCapture = pcMode }
@@ -343,7 +357,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func reset() {
-        if link.isConnected, let d = FrameCodec.pack(kind: 4, header: [:]) {
+        if link.isConnected, processMode == .pc, let d = FrameCodec.pack(kind: 4, header: [:]) {
             link.send(d, important: true)            // la PC descarta lo recibido de este escaneo
         }
         isScanning = false
@@ -402,7 +416,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             self.removedTotal = 0
             DispatchQueue.main.async { self.removedPoints = 0 }
             self.activeVoxel = voxel
-            DispatchQueue.main.async { self.startSession(reset: true) }
+            self.activePhoneMode = false
+            DispatchQueue.main.async {
+                if !self.cameraHeldForModel { self.startSession(reset: true) }
+            }
         }
     }
 
@@ -528,22 +545,27 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         var savedKeyframe = false
         if activeRecordRGBD && recorder.isActive, let depth = chosen,
            recorder.consider(frame: frame, depth: depth, mask: mask, dense: nearFocus,
-                             saveLocal: !link.isConnected) {
+                             saveLocal: !link.isConnected || activePhoneMode) {
             savedKeyframe = true
             let n = recorder.selected
             DispatchQueue.main.async { self.keyframeCount = n }
             if recorder.phoneFull && !phoneFullWarned {
                 phoneFullWarned = true
-                let pc = link.isConnected
+                let pc = link.isConnected && !activePhoneMode
+                let phone = activePhoneMode
                 DispatchQueue.main.async {
-                    self.statusMessage = pc
-                        ? "El iPhone se quedó sin espacio: las fotos nuevas se siguen guardando en la PC."
-                        : "El iPhone se quedó sin espacio y no hay PC conectada: conéctala para seguir guardando fotos."
+                    if phone {
+                        self.statusMessage = "El iPhone casi no tiene espacio: ya no se guardan más vistas para el STEP. Termina el escaneo o libera espacio."
+                    } else {
+                        self.statusMessage = pc
+                            ? "El iPhone se quedó sin espacio: las fotos nuevas se siguen guardando en la PC."
+                            : "El iPhone se quedó sin espacio y no hay PC conectada: conéctala para seguir guardando fotos."
+                    }
                 }
             }
         }
         if savedKeyframe { requestHighRes(session: session, at: frame.timestamp) }
-        if link.isConnected, let depth = chosen,
+        if link.isConnected, !activePhoneMode, let depth = chosen,
            savedKeyframe || frame.timestamp - lastStreamTime >= 0.15 {
             lastStreamTime = frame.timestamp
             streamFrame(frame, depth: depth, keyframe: savedKeyframe, mask: mask)
@@ -736,6 +758,46 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         link.sendEnd()
         sessionName = ""
         queue.async { self.streamIndex = 0 }
+    }
+
+    /// Termina el escaneo y arma el modelo STEP en el propio iPhone con las fotos y la profundidad grabadas.
+    func finishOnPhone(detail: StepDetail) {
+        if modeler.isRunning { return }
+        if isScanning { toggleScanning() }
+        queue.async {
+            self.scanning = false
+            // cierra la grabación (escribe meta.json) y deja la carpeta para armar el modelo y para repetirlo después
+            guard let dir = self.recorder.finish() else {
+                DispatchQueue.main.async {
+                    self.statusMessage = "No hay vistas guardadas para armar el modelo. Escanea un poco más."
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                self.keyframeCount = 0
+                self.startModel(framesDir: dir, detail: detail, releaseScan: true)
+            }
+        }
+    }
+
+    /// Arma un modelo STEP con una carpeta de vistas del iPhone (RGBD_…).
+    /// Con `releaseScan` (recién terminado el escaneo) se libera la nube en vivo; sin escaneo en curso, la cámara
+    /// queda en pausa mientras se arma el modelo para dejarle la memoria y la batería.
+    func startModel(framesDir: URL, detail: StepDetail, releaseScan: Bool = false) {
+        if modeler.isRunning { return }
+        if releaseScan || (!isScanning && pointCount == 0) {
+            cameraHeldForModel = true
+            sceneView?.session.pause()
+            if releaseScan { reset() }
+        }
+        modeler.start(framesDir: framesDir, detail: detail)
+    }
+
+    /// Al cerrar la ventana del modelo: la cámara vuelve a prenderse.
+    func resumeCameraAfterModel() {
+        guard cameraHeldForModel else { return }
+        cameraHeldForModel = false
+        startSession(reset: true)
     }
 
     /// Último modelo en vivo que mandó la PC (para verlo y medirlo en Revisar 3D).
@@ -1575,19 +1637,55 @@ enum ScanStore {
         return try folder().appendingPathComponent("Escaneo_\(f.string(from: Date())).ply")
     }
 
+    /// Lo que hay guardado en el iPhone: nubes (.ply), paquetes (.zip), modelos (.step) y carpetas de vistas RGBD_…
+    /// ya cerradas (con ellas se puede armar un STEP en cualquier momento).
     static func list() -> [URL] {
         guard let dir = try? folder(),
               let items = try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) else { return [] }
-        return items.filter { ["ply", "zip"].contains($0.pathExtension.lowercased()) }.sorted { a, b in
+        return items.filter { url in
+            if ["ply", "zip", "step"].contains(url.pathExtension.lowercased()) { return true }
+            return isFramesFolder(url)
+        }.sorted { a, b in
             let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             return da > db
         }
     }
 
+    /// Carpeta RGBD_… cerrada (tiene meta.json): las vistas con las que se arma un modelo STEP en el iPhone.
+    static func isFramesFolder(_ url: URL) -> Bool {
+        guard url.lastPathComponent.hasPrefix("RGBD_") else { return false }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return false }
+        return FileManager.default.fileExists(atPath: url.appendingPathComponent("meta.json").path)
+    }
+
+    /// Dónde se guarda el STEP de una carpeta de vistas: Escaneo_<fecha>_<detalle>.step junto a ella.
+    static func stepURL(forFrames dir: URL, detail: StepDetail) -> URL {
+        var base = dir.lastPathComponent
+        if base.hasPrefix("RGBD_") { base = String(base.dropFirst(5)) }
+        return dir.deletingLastPathComponent().appendingPathComponent("Escaneo_\(base)_\(detail.fileSuffix).step")
+    }
+
+    /// Bytes que ocupa un archivo o una carpeta completa.
+    static func bytes(_ url: URL) -> Int {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            return (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        }
+        var total = 0
+        if let e = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let f as URL in e {
+                total += (try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            }
+        }
+        return total
+    }
+
     static func sizeText(_ url: URL) -> String {
-        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes(url)), countStyle: .file)
     }
 }

@@ -1,0 +1,285 @@
+import Foundation
+
+/// Malla triangular en metros (mundo de ARKit, Y hacia arriba): 3 índices por triángulo.
+struct TriMesh {
+    var vertices: [SIMD3<Float>] = []
+    var triangles: [Int32] = []
+    var triangleCount: Int { triangles.count / 3 }
+
+    /// Caja envolvente (mínimo, máximo); nil si no hay vértices.
+    var bounds: (lo: SIMD3<Float>, hi: SIMD3<Float>)? {
+        guard let first = vertices.first else { return nil }
+        var lo = first
+        var hi = first
+        for p in vertices {
+            lo = SIMD3<Float>(Swift.min(lo.x, p.x), Swift.min(lo.y, p.y), Swift.min(lo.z, p.z))
+            hi = SIMD3<Float>(Swift.max(hi.x, p.x), Swift.max(hi.y, p.y), Swift.max(hi.z, p.z))
+        }
+        return (lo, hi)
+    }
+}
+
+/// Escritor de archivos STEP (AP214) a partir de una malla triangular.
+///
+/// - Cada componente conexa de la malla es un casco.
+/// - Casco cerrado (todas las aristas compartidas por 2 caras): sólido (FACETED_BREP).
+/// - Casco abierto (lo normal en un escaneo): superficie (SHELL_BASED_SURFACE_MODEL con OPEN_SHELL).
+/// - Cada triángulo es una cara plana (FACE_SURFACE sobre un PLANE, borde POLY_LOOP).
+/// - Unidades: milímetros (la malla viene en metros). Los ejes se conservan (Y arriba, como en SolidWorks).
+enum StepWriter {
+    struct Info {
+        var bytes: Int
+        var faces: Int
+        var closedShells: Int
+        var openShells: Int
+    }
+
+    enum StepError: LocalizedError {
+        case empty
+        case cancelled
+        var errorDescription: String? {
+            switch self {
+            case .empty: return "El modelo no tiene superficie para guardar."
+            case .cancelled: return "Cancelado."
+            }
+        }
+    }
+
+    private static func f3(_ x: Double) -> String { String(format: "%.3f", x) }
+    private static func f6(_ x: Double) -> String { String(format: "%.6f", x) }
+
+    /// Escribe `mesh` en `url`. `progress` recibe 0…1; `isCancelled` se consulta de vez en cuando.
+    static func write(_ mesh: TriMesh, name: String, to url: URL,
+                      progress: ((Double) -> Void)? = nil,
+                      isCancelled: (() -> Bool)? = nil) throws -> Info {
+        // 1) Triángulos válidos y vértices usados (en mm, Double)
+        let nvIn = mesh.vertices.count
+        var remap = [Int32](repeating: -1, count: nvIn)
+        var pts: [SIMD3<Double>] = []
+        var tri: [Int32] = []
+        tri.reserveCapacity(mesh.triangles.count)
+        let ntIn = mesh.triangles.count / 3
+        for t in 0..<ntIn {
+            let a = Int(mesh.triangles[3 * t])
+            let b = Int(mesh.triangles[3 * t + 1])
+            let c = Int(mesh.triangles[3 * t + 2])
+            if a == b || b == c || a == c { continue }
+            if a < 0 || b < 0 || c < 0 || a >= nvIn || b >= nvIn || c >= nvIn { continue }
+            let pa = mesh.vertices[a], pb = mesh.vertices[b], pc = mesh.vertices[c]
+            let e1 = SIMD3<Double>(Double(pb.x - pa.x), Double(pb.y - pa.y), Double(pb.z - pa.z)) * 1000.0
+            let e2 = SIMD3<Double>(Double(pc.x - pa.x), Double(pc.y - pa.y), Double(pc.z - pa.z)) * 1000.0
+            let cr = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
+            let len2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z
+            if !(len2 > 1e-12) { continue }          // sin área (o no finito)
+            for v in [a, b, c] {
+                if remap[v] < 0 {
+                    remap[v] = Int32(pts.count)
+                    let p = mesh.vertices[v]
+                    pts.append(SIMD3<Double>(Double(p.x), Double(p.y), Double(p.z)) * 1000.0)
+                }
+                tri.append(remap[v])
+            }
+        }
+        let nt = tri.count / 3
+        if nt == 0 { throw StepError.empty }
+        let nv = pts.count
+
+        // 2) Componentes conexas (unión-búsqueda sobre vértices)
+        var parent = [Int32](repeating: 0, count: nv)
+        for i in 0..<nv { parent[i] = Int32(i) }
+        func find(_ x: Int32) -> Int32 {
+            var r = x
+            while parent[Int(r)] != r { r = parent[Int(r)] }
+            var c = x
+            while parent[Int(c)] != r {
+                let n = parent[Int(c)]
+                parent[Int(c)] = r
+                c = n
+            }
+            return r
+        }
+        for t in 0..<nt {
+            let ra = find(tri[3 * t])
+            let rb = find(tri[3 * t + 1])
+            if ra != rb { parent[Int(rb)] = ra }
+            let rc = find(tri[3 * t + 2])
+            let ra2 = find(ra)
+            if rc != ra2 { parent[Int(rc)] = ra2 }
+        }
+        var groupOfRoot: [Int32: Int] = [:]
+        var groups: [[Int32]] = []
+        for t in 0..<nt {
+            let r = find(tri[3 * t])
+            if let g = groupOfRoot[r] {
+                groups[g].append(Int32(t))
+            } else {
+                groupOfRoot[r] = groups.count
+                groups.append([Int32(t)])
+            }
+        }
+
+        // 3) Aristas: una componente es cerrada si todas sus aristas tienen exactamente 2 caras
+        var edgeCount: [UInt64: Int32] = [:]
+        edgeCount.reserveCapacity(nt * 2)
+        @inline(__always) func ekey(_ a: Int32, _ b: Int32) -> UInt64 {
+            let lo = UInt64(UInt32(Swift.min(a, b)))
+            let hi = UInt64(UInt32(Swift.max(a, b)))
+            return (lo << 32) | hi
+        }
+        for t in 0..<nt {
+            let a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2]
+            edgeCount[ekey(a, b), default: 0] += 1
+            edgeCount[ekey(b, c), default: 0] += 1
+            edgeCount[ekey(c, a), default: 0] += 1
+        }
+        var groupClosed = [Bool](repeating: true, count: groups.count)
+        for (g, list) in groups.enumerated() {
+            var closed = true
+            for t32 in list {
+                let t = Int(t32)
+                let a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2]
+                if edgeCount[ekey(a, b)] != 2 || edgeCount[ekey(b, c)] != 2 || edgeCount[ekey(c, a)] != 2 {
+                    closed = false
+                    break
+                }
+            }
+            groupClosed[g] = closed
+        }
+        edgeCount.removeAll()
+
+        // 4) Escritura por trozos
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+        fm.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        var written = 0
+        var chunk = ""
+        chunk.reserveCapacity(1 << 21)
+        func flush() throws {
+            if chunk.isEmpty { return }
+            let data = Data(chunk.utf8)
+            try handle.write(contentsOf: data)
+            written += data.count
+            chunk.removeAll(keepingCapacity: true)
+        }
+        func put(_ s: String) { chunk += s }
+
+        var ok = false
+        defer {
+            try? handle.close()
+            if !ok { try? fm.removeItem(at: url) }
+        }
+
+        let safeName = name.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == " " }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: "Z", with: "")
+        put("ISO-10303-21;\nHEADER;\n")
+        put("FILE_DESCRIPTION(('Levanta LiDAR scan'),'2;1');\n")
+        put("FILE_NAME('\(safeName).step','\(stamp)',('Levanta'),(''),'Levanta','Levanta','');\n")
+        put("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n")
+        put("#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n")
+        put("#2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);\n")
+        put("#3=PRODUCT_CONTEXT('',#1,'mechanical');\n")
+        put("#4=PRODUCT('\(safeName)','\(safeName)','',(#3));\n")
+        put("#5=PRODUCT_DEFINITION_FORMATION('','',#4);\n")
+        put("#6=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');\n")
+        put("#7=PRODUCT_DEFINITION('design','',#5,#6);\n")
+        put("#8=PRODUCT_DEFINITION_SHAPE('','',#7);\n")
+        put("#9=PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#4));\n")
+        put("#10=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n")
+        put("#11=( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );\n")
+        put("#12=( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );\n")
+        put("#13=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-03),#10,'distance_accuracy_value','confusion accuracy');\n")
+        put("#14=( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#13)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#10,#11,#12)) REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY') );\n")
+        put("#15=CARTESIAN_POINT('',(0.,0.,0.));\n#16=DIRECTION('',(0.,0.,1.));\n#17=DIRECTION('',(1.,0.,0.));\n")
+        put("#18=AXIS2_PLACEMENT_3D('',#15,#16,#17);\n")
+        // #19 y #20 (la representación) se escriben al final
+
+        let firstPoint = 21
+        for i in 0..<nv {
+            let p = pts[i]
+            put("#\(firstPoint + i)=CARTESIAN_POINT('',(\(f3(p.x)),\(f3(p.y)),\(f3(p.z))));\n")
+            if chunk.utf8.count > (1 << 20) { try flush() }
+        }
+        var nid = firstPoint + nv
+
+        var closedItems: [Int] = []
+        var openShells: [Int] = []
+        var facesDone = 0
+        func list(_ ids: [Int]) -> String {
+            var s = ""
+            s.reserveCapacity(ids.count * 8)
+            for (k, id) in ids.enumerated() {
+                if k > 0 { s += (k % 16 == 0) ? ",\n" : "," }
+                s += "#\(id)"
+            }
+            return s
+        }
+
+        for (g, tlist) in groups.enumerated() {
+            if let c = isCancelled, c() { throw StepError.cancelled }
+            var faceIDs: [Int] = []
+            faceIDs.reserveCapacity(tlist.count)
+            for t32 in tlist {
+                let t = Int(t32)
+                let a = Int(tri[3 * t]), b = Int(tri[3 * t + 1]), c = Int(tri[3 * t + 2])
+                let p0 = pts[a], p1 = pts[b], p2 = pts[c]
+                let e1 = p1 - p0
+                let e2 = p2 - p0
+                var n = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
+                let ln = (n.x * n.x + n.y * n.y + n.z * n.z).squareRoot()
+                if !(ln > 1e-9) { continue }
+                n = n / ln
+                let dirID = nid
+                put("#\(dirID)=DIRECTION('',(\(f6(n.x)),\(f6(n.y)),\(f6(n.z))));\n")
+                let axID = nid + 1
+                put("#\(axID)=AXIS2_PLACEMENT_3D('',#\(firstPoint + a),#\(dirID),$);\n")
+                let plID = nid + 2
+                put("#\(plID)=PLANE('',#\(axID));\n")
+                let lpID = nid + 3
+                put("#\(lpID)=POLY_LOOP('',(#\(firstPoint + a),#\(firstPoint + b),#\(firstPoint + c)));\n")
+                let fbID = nid + 4
+                put("#\(fbID)=FACE_OUTER_BOUND('',#\(lpID),.T.);\n")
+                let fsID = nid + 5
+                put("#\(fsID)=FACE_SURFACE('',(#\(fbID)),#\(plID),.T.);\n")
+                nid += 6
+                faceIDs.append(fsID)
+                facesDone += 1
+                if chunk.utf8.count > (1 << 20) {
+                    try flush()
+                    progress?(Double(facesDone) / Double(nt))
+                    if let c = isCancelled, c() { throw StepError.cancelled }
+                }
+            }
+            if faceIDs.isEmpty { continue }
+            let shellID = nid
+            nid += 1
+            if groupClosed[g] {
+                put("#\(shellID)=CLOSED_SHELL('',(\(list(faceIDs))));\n")
+                put("#\(nid)=FACETED_BREP('',#\(shellID));\n")
+                closedItems.append(nid)
+                nid += 1
+            } else {
+                put("#\(shellID)=OPEN_SHELL('',(\(list(faceIDs))));\n")
+                openShells.append(shellID)
+            }
+        }
+        var items = closedItems
+        if !openShells.isEmpty {
+            put("#\(nid)=SHELL_BASED_SURFACE_MODEL('',(\(list(openShells))));\n")
+            items.append(nid)
+            nid += 1
+        }
+        if items.isEmpty { throw StepError.empty }
+        let repType: String
+        if openShells.isEmpty { repType = "FACETED_BREP_SHAPE_REPRESENTATION" }
+        else if closedItems.isEmpty { repType = "MANIFOLD_SURFACE_SHAPE_REPRESENTATION" }
+        else { repType = "SHAPE_REPRESENTATION" }
+        put("#19=SHAPE_DEFINITION_REPRESENTATION(#8,#20);\n")
+        put("#20=\(repType)('\(safeName)',(#18,\(list(items))),#14);\n")
+        put("ENDSEC;\nEND-ISO-10303-21;\n")
+        try flush()
+        progress?(1.0)
+        ok = true
+        return Info(bytes: written, faces: facesDone, closedShells: closedItems.count, openShells: openShells.count)
+    }
+}

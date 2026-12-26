@@ -21,7 +21,16 @@ struct ContentView: View {
 
     /// Conectado a la PC: el iPhone solo captura y manda; el modelo lo crea la PC.
     private var pcMode: Bool {
-        engine.pcCapture || (engine.pointCount == 0 && !engine.isScanning && engine.streamToPC && engine.link.isConnected)
+        engine.pcCapture || (engine.pointCount == 0 && !engine.isScanning && engine.processMode == .pc
+                             && engine.streamToPC && engine.link.isConnected)
+    }
+
+    /// Se procesa en el iPhone: se graba todo aquí y al terminar se arma un modelo STEP.
+    private var phoneMode: Bool { engine.processMode == .phone }
+
+    /// El selector PC/iPhone solo se puede cambiar antes de empezar un escaneo.
+    private var modeLocked: Bool {
+        engine.isScanning || engine.pointCount > 0 || engine.keyframeCount > 0 || engine.modeler.isRunning
     }
 
     var body: some View {
@@ -31,14 +40,18 @@ struct ContentView: View {
 
             reticle
 
+            PhoneModelHost(modeler: engine.modeler, onClosed: { engine.resumeCameraAfterModel() })
+
             if engine.isScanning && engine.needRelocalize {
                 RelocalizeCard(onContinue: { engine.resumeHere() })
             }
 
             VStack(spacing: 12) {
                 topBar
-                if engine.streamToPC {
+                if engine.streamToPC && !phoneMode {
                     PCStatusPill(link: engine.link, triangles: engine.liveMeshTriangles)
+                }
+                if engine.streamToPC {
                     AppUpdateBanner(link: engine.link)
                 }
                 if engine.colorMode == .coverage && (engine.isScanning || engine.pointCount > 0) {
@@ -102,6 +115,12 @@ struct ContentView: View {
                 showScans = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     review = ReviewRequest(model: m)
+                }
+            }, onStep: { dir, detail in
+                // se cierra la lista y, ya cerrada, empieza a armarse el STEP en el iPhone
+                showScans = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    engine.startModel(framesDir: dir, detail: detail)
                 }
             })
         }
@@ -198,6 +217,10 @@ struct ContentView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 14) {
+            if !engine.isScanning {
+                ProcessModePicker(engine: engine, locked: modeLocked)
+            }
+
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(formatCount(pcMode ? engine.link.pcFrames : engine.pointCount))
                     .font(.system(size: 34, weight: .bold, design: .monospaced))
@@ -206,7 +229,8 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(pcMode ? "solo captura · el 3D lo hace la PC" : "2 mm de cerca · 5 mm de lejos")
+                    Text(pcMode ? "solo captura · el 3D lo hace la PC"
+                         : (phoneMode ? "el STEP se arma en el iPhone" : "2 mm de cerca · 5 mm de lejos"))
                     Text("\(engine.keyframeCount) fotos")
                 }
                 .font(.caption.monospaced())
@@ -240,7 +264,9 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity)
 
-            if engine.streamToPC {
+            if phoneMode {
+                PhoneFinishButton(engine: engine)
+            } else if engine.streamToPC {
                 PCFinishButton(engine: engine, link: engine.link)
             }
 
@@ -357,7 +383,11 @@ struct ScansView: View {
     @ObservedObject var link: PCLink
     /// Abrir en Revisar 3D un modelo terminado de la PC.
     var onOpen: (PCLink.PCModel) -> Void = { _ in }
+    /// Armar un modelo STEP en el iPhone con las vistas de una carpeta RGBD_….
+    var onStep: (URL, StepDetail) -> Void = { _, _ in }
     @State private var scans: [URL] = []
+    @State private var sizes: [String: String] = [:]
+    @State private var totalBytes = 0
     @State private var pcScans: [PCLink.PCScan] = []
     @State private var pcLoaded = false
     @State private var toDelete: URL?
@@ -366,9 +396,69 @@ struct ScansView: View {
     @Environment(\.dismiss) private var dismiss
     private let refresh = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
 
-    init(link: PCLink, onOpen: @escaping (PCLink.PCModel) -> Void = { _ in }) {
+    init(link: PCLink, onOpen: @escaping (PCLink.PCModel) -> Void = { _ in },
+         onStep: @escaping (URL, StepDetail) -> Void = { _, _ in }) {
         _link = ObservedObject(wrappedValue: link)
         self.onOpen = onOpen
+        self.onStep = onStep
+    }
+
+    /// Vuelve a leer la lista y los tamaños (las carpetas de vistas se miden una sola vez, no en cada redibujado).
+    private func reload() {
+        let list = ScanStore.list()
+        var map: [String: String] = [:]
+        var total = 0
+        for u in list {
+            let b = ScanStore.bytes(u)
+            total += b
+            map[u.path] = ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)
+        }
+        scans = list
+        sizes = map
+        totalBytes = total
+    }
+
+    private func scanRow(_ url: URL) -> some View {
+        let isFolder = ScanStore.isFramesFolder(url)
+        let size = sizes[url.path] ?? ""
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(url.deletingPathExtension().lastPathComponent)
+                    .font(.subheadline.weight(.medium))
+                Text(isFolder ? "Vistas para crear un STEP · \(size)" : size)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isFolder {
+                Menu {
+                    ForEach(StepDetail.allCases) { d in
+                        Button(d.menuTitle) { onStep(url, d) }
+                    }
+                } label: {
+                    Image(systemName: "cube.fill")
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Crear STEP")
+            } else {
+                ShareLink(item: url) {
+                    Image(systemName: "square.and.arrow.up")
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Compartir")
+            }
+            Button(role: .destructive) {
+                toDelete = url
+            } label: {
+                Image(systemName: "trash")
+                    .frame(width: 36, height: 36)
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Borrar")
+        }
     }
 
     private var pcConnected: Bool {
@@ -457,31 +547,7 @@ struct ScansView: View {
                 } else {
                     Section {
                         ForEach(scans, id: \.self) { url in
-                            HStack(spacing: 14) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(url.deletingPathExtension().lastPathComponent)
-                                        .font(.subheadline.weight(.medium))
-                                    Text(ScanStore.sizeText(url))
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                ShareLink(item: url) {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .frame(width: 36, height: 36)
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Compartir")
-                                Button(role: .destructive) {
-                                    toDelete = url
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .frame(width: 36, height: 36)
-                                        .foregroundStyle(.red)
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Borrar")
-                            }
+                            scanRow(url)
                         }
                         .onDelete { idx in
                             for i in idx { remove(scans[i]) }
@@ -522,14 +588,14 @@ struct ScansView: View {
                                 titleVisibility: .visible) {
                 Button("Borrar \(scans.count) escaneos", role: .destructive) {
                     for u in scans { remove(u, reload: false) }
-                    scans = ScanStore.list()
+                    reload()
                 }
                 Button("Cancelar", role: .cancel) {}
             } message: {
                 Text("Los que ya están en la PC se conservan allá.")
             }
             .onAppear {
-                scans = ScanStore.list()
+                reload()
                 loadPC()
             }
             .onReceive(refresh) { _ in
@@ -539,8 +605,7 @@ struct ScansView: View {
     }
 
     private var totalText: String {
-        let bytes = scans.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return ByteCountFormatter.string(fromByteCount: Int64(totalBytes), countStyle: .file)
     }
 
     private func remove(_ url: URL, reload: Bool = true) {
@@ -550,7 +615,7 @@ struct ScansView: View {
         } catch {
             self.error = "No se pudo borrar \(url.lastPathComponent): \(error.localizedDescription)"
         }
-        if reload { scans = ScanStore.list() }
+        if reload { self.reload() }
     }
 }
 
