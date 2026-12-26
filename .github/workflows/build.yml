@@ -14,7 +14,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Mac Intel: los Apple Silicon (macos-15) se llenan y GitHub cancela la espera sin compilar.
+    # La IPA sale igual (el destino es iOS arm64 en ambos casos) y esta compilación ya se probó en Intel.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
