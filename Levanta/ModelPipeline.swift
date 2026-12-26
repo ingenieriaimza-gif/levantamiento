@@ -95,6 +95,11 @@ enum ModelPipeline {
             try check()
         }
         if finalMesh.triangleCount < 4 { throw Failure.noSurface }
+        // pedacitos de pocas caras que quedan unidos al modelo por un solo vértice (un CAD los vería como cuerpos
+        // sueltos): se quitan los de menos del 0.1 % de las caras (mínimo 30)
+        let tidy = MeshTools.dropTinyEdgeIslands(finalMesh, minTriangles: Swift.max(30, finalMesh.triangleCount / 1000))
+        if tidy.mesh.triangleCount >= 4 { finalMesh = tidy.mesh }
+        try check()
 
         // 6) archivo STEP
         progress(0.92, "Escribiendo el archivo STEP (\(countText(finalMesh.triangleCount)) caras)…", true)

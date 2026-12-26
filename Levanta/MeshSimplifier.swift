@@ -72,6 +72,67 @@ enum MeshTools {
         return (compact(out), removed)
     }
 
+    /// Quita los pedacitos que solo se tocan con el resto en un vértice (o ni eso): para un programa de CAD cada uno es
+    /// un cuerpo aparte, y el simplificador deja cientos de 1 a 10 caras. Se cuenta por ARISTAS compartidas, no por
+    /// vértices (así lo ve el CAD). `minTriangles` es el tamaño mínimo que debe tener un pedazo para quedarse.
+    static func dropTinyEdgeIslands(_ mesh: TriMesh, minTriangles: Int) -> (mesh: TriMesh, dropped: Int) {
+        let nt = mesh.triangleCount
+        if nt == 0 || minTriangles <= 1 { return (mesh, 0) }
+        var parent = [Int32](repeating: 0, count: nt)
+        for i in 0..<nt { parent[i] = Int32(i) }
+        func find(_ x: Int32) -> Int32 {
+            var r = x
+            while parent[Int(r)] != r { r = parent[Int(r)] }
+            var c = x
+            while parent[Int(c)] != r {
+                let n = parent[Int(c)]
+                parent[Int(c)] = r
+                c = n
+            }
+            return r
+        }
+        var firstTri: [UInt64: Int32] = [:]
+        firstTri.reserveCapacity(nt * 3 / 2 + 16)
+        func join(_ key: UInt64, _ t: Int32) {
+            if let other = firstTri[key] {
+                let ra = find(other)
+                let rb = find(t)
+                if ra != rb { parent[Int(rb)] = ra }
+            } else {
+                firstTri[key] = t
+            }
+        }
+        for t in 0..<nt {
+            let a = mesh.triangles[3 * t], b = mesh.triangles[3 * t + 1], c = mesh.triangles[3 * t + 2]
+            join(edgeKey(a, b), Int32(t))
+            join(edgeKey(b, c), Int32(t))
+            join(edgeKey(c, a), Int32(t))
+        }
+        firstTri.removeAll()
+        var size = [Int32](repeating: 0, count: nt)
+        var rootOfTri = [Int32](repeating: 0, count: nt)
+        for t in 0..<nt {
+            let r = find(Int32(t))
+            rootOfTri[t] = r
+            size[Int(r)] += 1
+        }
+        var out = TriMesh()
+        out.vertices = mesh.vertices
+        out.triangles.reserveCapacity(mesh.triangles.count)
+        var dropped = 0
+        for t in 0..<nt {
+            if Int(size[Int(rootOfTri[t])]) >= minTriangles {
+                out.triangles.append(mesh.triangles[3 * t])
+                out.triangles.append(mesh.triangles[3 * t + 1])
+                out.triangles.append(mesh.triangles[3 * t + 2])
+            } else {
+                dropped += 1
+            }
+        }
+        if dropped == 0 { return (mesh, 0) }
+        return (compact(out), dropped)
+    }
+
     /// Quita las islas pequeñas (ruido flotante): se queda con las componentes de al menos
     /// `minFraction` del tamaño de la mayor y `minTriangles` triángulos.
     static func dropSmallComponents(_ mesh: TriMesh, minFraction: Double = 0.02, minTriangles: Int = 50) -> TriMesh {

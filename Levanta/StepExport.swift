@@ -130,9 +130,10 @@ enum StepWriter {
         if nt == 0 { throw StepError.empty }
         let nv = pts.count
 
-        // 2) Componentes conexas (unión-búsqueda sobre vértices)
-        var parent = [Int32](repeating: 0, count: nv)
-        for i in 0..<nv { parent[i] = Int32(i) }
+        // 2) Componentes conexas por ARISTAS compartidas (unión-búsqueda sobre triángulos). Dos caras que solo se tocan en
+        //    un vértice son, para un CAD, cuerpos distintos: agruparlas en un mismo casco hace que lo lea mal o lo parta.
+        var parent = [Int32](repeating: 0, count: nt)
+        for i in 0..<nt { parent[i] = Int32(i) }
         func find(_ x: Int32) -> Int32 {
             var r = x
             while parent[Int(r)] != r { r = parent[Int(r)] }
@@ -144,18 +145,36 @@ enum StepWriter {
             }
             return r
         }
-        for t in 0..<nt {
-            let ra = find(tri[3 * t])
-            let rb = find(tri[3 * t + 1])
-            if ra != rb { parent[Int(rb)] = ra }
-            let rc = find(tri[3 * t + 2])
-            let ra2 = find(ra)
-            if rc != ra2 { parent[Int(rc)] = ra2 }
+        @inline(__always) func ekey(_ a: Int32, _ b: Int32) -> UInt64 {
+            let lo = UInt64(UInt32(Swift.min(a, b)))
+            let hi = UInt64(UInt32(Swift.max(a, b)))
+            return (lo << 32) | hi
         }
+        var edgeCount: [UInt64: Int32] = [:]
+        var edgeFirst: [UInt64: Int32] = [:]
+        edgeCount.reserveCapacity(nt * 2)
+        edgeFirst.reserveCapacity(nt * 2)
+        func join(_ key: UInt64, _ t: Int32) {
+            edgeCount[key, default: 0] += 1
+            if let other = edgeFirst[key] {
+                let ra = find(other)
+                let rb = find(t)
+                if ra != rb { parent[Int(rb)] = ra }
+            } else {
+                edgeFirst[key] = t
+            }
+        }
+        for t in 0..<nt {
+            let a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2]
+            join(ekey(a, b), Int32(t))
+            join(ekey(b, c), Int32(t))
+            join(ekey(c, a), Int32(t))
+        }
+        edgeFirst.removeAll()
         var groupOfRoot: [Int32: Int] = [:]
         var groups: [[Int32]] = []
         for t in 0..<nt {
-            let r = find(tri[3 * t])
+            let r = find(Int32(t))
             if let g = groupOfRoot[r] {
                 groups[g].append(Int32(t))
             } else {
@@ -164,20 +183,7 @@ enum StepWriter {
             }
         }
 
-        // 3) Aristas: una componente es cerrada si todas sus aristas tienen exactamente 2 caras
-        var edgeCount: [UInt64: Int32] = [:]
-        edgeCount.reserveCapacity(nt * 2)
-        @inline(__always) func ekey(_ a: Int32, _ b: Int32) -> UInt64 {
-            let lo = UInt64(UInt32(Swift.min(a, b)))
-            let hi = UInt64(UInt32(Swift.max(a, b)))
-            return (lo << 32) | hi
-        }
-        for t in 0..<nt {
-            let a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2]
-            edgeCount[ekey(a, b), default: 0] += 1
-            edgeCount[ekey(b, c), default: 0] += 1
-            edgeCount[ekey(c, a), default: 0] += 1
-        }
+        // 3) una componente es cerrada si todas sus aristas tienen exactamente 2 caras
         var groupClosed = [Bool](repeating: true, count: groups.count)
         for (g, list) in groups.enumerated() {
             var closed = true

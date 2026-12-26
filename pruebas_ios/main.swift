@@ -71,12 +71,47 @@ func writeMeshBin(_ mesh: TriMesh, to url: URL) throws {
 func validateStep(_ url: URL) -> [String] {
     struct Q: Hashable { var x: Int64; var y: Int64; var z: Int64 }
     guard let text = try? String(contentsOf: url, encoding: .utf8) else { return ["no se pudo leer el STEP"] }
+    // números de entidad (#123) que aparecen en una línea
+    func refs(_ s: Substring) -> [Int] {
+        var out: [Int] = []
+        var i = s.startIndex
+        while i < s.endIndex {
+            if s[i] == "#" {
+                var j = s.index(after: i)
+                var n = 0
+                var any = false
+                while j < s.endIndex, let d = s[j].wholeNumberValue {
+                    n = n * 10 + d
+                    any = true
+                    j = s.index(after: j)
+                }
+                if any { out.append(n) }
+                i = j
+            } else {
+                i = s.index(after: i)
+            }
+        }
+        return out
+    }
     var points: [Int: SIMD3<Double>] = [:]
     var seen = Set<Q>()
     var duplicates = 0
     var loops: [(Int, Int, Int)] = []
+    var loopById: [Int: (Int, Int, Int)] = [:]
+    var loopOfBound: [Int: Int] = [:]        // FACE_OUTER_BOUND → POLY_LOOP
+    var boundOfFace: [Int: Int] = [:]        // FACE_SURFACE → FACE_OUTER_BOUND
+    var shells: [[Int]] = []                 // caras de cada casco
+    var inShell = false
     for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-        if line.contains("=CARTESIAN_POINT('',(") {
+        if inShell {
+            shells[shells.count - 1] += refs(line)
+            if line.contains("));") { inShell = false }
+        } else if line.contains("=OPEN_SHELL('',(") || line.contains("=CLOSED_SHELL('',(") {
+            var r = refs(line)
+            if !r.isEmpty { r.removeFirst() }
+            shells.append(r)
+            inShell = !line.contains("));")
+        } else if line.contains("=CARTESIAN_POINT('',(") {
             guard let eq = line.firstIndex(of: "="), let id = Int(line[line.index(after: line.startIndex)..<eq]),
                   let open = line.range(of: "CARTESIAN_POINT('',("), let close = line.range(of: "));") else { continue }
             let nums = line[open.upperBound..<close.lowerBound].split(separator: ",").compactMap { Double($0) }
@@ -87,9 +122,17 @@ func validateStep(_ url: URL) -> [String] {
                 if !seen.insert(q).inserted { duplicates += 1 }
             }
         } else if line.contains("=POLY_LOOP('',(") {
-            guard let open = line.range(of: "POLY_LOOP('',("), let close = line.range(of: "));") else { continue }
-            let ids = line[open.upperBound..<close.lowerBound].split(separator: ",").compactMap { Int($0.dropFirst()) }
-            if ids.count == 3 { loops.append((ids[0], ids[1], ids[2])) }
+            let r = refs(line)
+            if r.count == 4 {
+                loops.append((r[1], r[2], r[3]))
+                loopById[r[0]] = (r[1], r[2], r[3])
+            }
+        } else if line.contains("=FACE_OUTER_BOUND('',#") {
+            let r = refs(line)
+            if r.count >= 2 { loopOfBound[r[0]] = r[1] }
+        } else if line.contains("=FACE_SURFACE('',(#") {
+            let r = refs(line)
+            if r.count >= 2 { boundOfFace[r[0]] = r[1] }
         }
     }
     var problems: [String] = []
@@ -108,7 +151,59 @@ func validateStep(_ url: URL) -> [String] {
     if repeated > 0 { problems.append("\(repeated) caras con un vértice repetido") }
     if thin > 0 { problems.append("\(thin) caras degeneradas (altura menor de 5 µm)") }
     if loops.isEmpty { problems.append("el STEP no tiene caras") }
-    print("validación del STEP: \(points.count) puntos, \(loops.count) caras, " + (problems.isEmpty ? "sin problemas" : problems.joined(separator: "; ")))
+
+    // cascos: cada uno tiene que ser UNA pieza conectada por aristas (como la ve un CAD) y no ser un pedacito
+    var notConnected = 0, tinyShells = 0, unresolved = 0
+    var shellSizes: [Int] = []
+    for faces in shells {
+        var tris: [(Int, Int, Int)] = []
+        for f in faces {
+            if let bound = boundOfFace[f], let lp = loopOfBound[bound], let t = loopById[lp] {
+                tris.append(t)
+            } else {
+                unresolved += 1
+            }
+        }
+        shellSizes.append(tris.count)
+        if tris.count < 12 { tinyShells += 1 }
+        var parent = [Int](0..<tris.count)
+        func find(_ x: Int) -> Int {
+            var r = x
+            while parent[r] != r { r = parent[r] }
+            var c = x
+            while parent[c] != r {
+                let n = parent[c]
+                parent[c] = r
+                c = n
+            }
+            return r
+        }
+        var firstOfEdge: [Int64: Int] = [:]
+        for i in 0..<tris.count {
+            let t = tris[i]
+            let es: [(Int, Int)] = [(t.0, t.1), (t.1, t.2), (t.2, t.0)]
+            for e in es {
+                let key: Int64 = (Int64(min(e.0, e.1)) << 32) | Int64(max(e.0, e.1))
+                if let j = firstOfEdge[key] {
+                    let ra = find(i)
+                    let rb = find(j)
+                    if ra != rb { parent[ra] = rb }
+                } else {
+                    firstOfEdge[key] = i
+                }
+            }
+        }
+        var roots = Set<Int>()
+        for i in 0..<tris.count { roots.insert(find(i)) }
+        if roots.count > 1 { notConnected += 1 }
+    }
+    if unresolved > 0 { problems.append("\(unresolved) caras de un casco que no se pudieron leer") }
+    if notConnected > 0 { problems.append("\(notConnected) cascos formados por piezas que solo se tocan en un vértice") }
+    if tinyShells > 0 { problems.append("\(tinyShells) cascos de menos de 12 caras") }
+    if shells.isEmpty { problems.append("el STEP no tiene cascos") }
+    let biggest = shellSizes.sorted(by: >).prefix(5).map { String($0) }.joined(separator: ", ")
+    print("validación del STEP: \(points.count) puntos, \(loops.count) caras, \(shells.count) cascos (mayores: \(biggest)), "
+          + (problems.isEmpty ? "sin problemas" : problems.joined(separator: "; ")))
     return problems
 }
 
