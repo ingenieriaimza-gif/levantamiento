@@ -57,6 +57,52 @@ func writeMeshBin(_ mesh: TriMesh, to url: URL) throws {
     try data.write(to: url)
 }
 
+/// Revisa el STEP escrito como lo haría un programa de CAD: sin puntos repetidos, sin caras degeneradas y con
+/// todas las referencias válidas. (Una sola cara degenerada hace que OpenCASCADE no lea ninguna del casco.)
+func validateStep(_ url: URL) -> [String] {
+    struct Q: Hashable { var x: Int64; var y: Int64; var z: Int64 }
+    guard let text = try? String(contentsOf: url, encoding: .utf8) else { return ["no se pudo leer el STEP"] }
+    var points: [Int: SIMD3<Double>] = [:]
+    var seen = Set<Q>()
+    var duplicates = 0
+    var loops: [(Int, Int, Int)] = []
+    for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+        if line.contains("=CARTESIAN_POINT('',(") {
+            guard let eq = line.firstIndex(of: "="), let id = Int(line[line.index(after: line.startIndex)..<eq]),
+                  let open = line.range(of: "CARTESIAN_POINT('',("), let close = line.range(of: "));") else { continue }
+            let nums = line[open.upperBound..<close.lowerBound].split(separator: ",").compactMap { Double($0) }
+            if nums.count != 3 { continue }
+            points[id] = SIMD3<Double>(nums[0], nums[1], nums[2])
+            if id >= 21 {
+                let q = Q(x: Int64((nums[0] * 1000).rounded()), y: Int64((nums[1] * 1000).rounded()), z: Int64((nums[2] * 1000).rounded()))
+                if !seen.insert(q).inserted { duplicates += 1 }
+            }
+        } else if line.contains("=POLY_LOOP('',(") {
+            guard let open = line.range(of: "POLY_LOOP('',("), let close = line.range(of: "));") else { continue }
+            let ids = line[open.upperBound..<close.lowerBound].split(separator: ",").compactMap { Int($0.dropFirst()) }
+            if ids.count == 3 { loops.append((ids[0], ids[1], ids[2])) }
+        }
+    }
+    var problems: [String] = []
+    if duplicates > 0 { problems.append("\(duplicates) puntos con las mismas coordenadas") }
+    var missing = 0, repeated = 0, thin = 0
+    for (a, b, c) in loops {
+        guard let pa = points[a], let pb = points[b], let pc = points[c] else { missing += 1; continue }
+        if a == b || b == c || a == c { repeated += 1; continue }
+        let e1 = pb - pa, e2 = pc - pa, e3 = pc - pb
+        let cr = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
+        let area2 = (cr.x * cr.x + cr.y * cr.y + cr.z * cr.z).squareRoot()
+        let longest = max(max((e1 * e1).sum().squareRoot(), (e2 * e2).sum().squareRoot()), (e3 * e3).sum().squareRoot())
+        if !(area2 >= 0.005 * longest) { thin += 1 }
+    }
+    if missing > 0 { problems.append("\(missing) caras con puntos que no existen") }
+    if repeated > 0 { problems.append("\(repeated) caras con un vértice repetido") }
+    if thin > 0 { problems.append("\(thin) caras degeneradas (altura menor de 5 µm)") }
+    if loops.isEmpty { problems.append("el STEP no tiene caras") }
+    print("validación del STEP: \(points.count) puntos, \(loops.count) caras, " + (problems.isEmpty ? "sin problemas" : problems.joined(separator: "; ")))
+    return problems
+}
+
 func fail(_ text: String) {
     print("FALLO: \(text)")
     failures.append(text)
@@ -95,7 +141,11 @@ for scale in scales {
         if r.faces < 100 { fail("objetivo \(target): casi sin caras (\(r.faces))") }
         if size < 1000 { fail("objetivo \(target): el STEP casi no pesa (\(size) bytes)") }
         if r.bytes != size { fail("objetivo \(target): bytes del escritor (\(r.bytes)) ≠ tamaño del archivo (\(size))") }
-        if matrix { try? FileManager.default.removeItem(at: stepURL) }
+        if matrix {
+            try? FileManager.default.removeItem(at: stepURL)
+        } else {
+            for problem in validateStep(stepURL) { fail("objetivo \(target): STEP con problemas: \(problem)") }
+        }
     } catch {
         fail("objetivo \(target): \(error.localizedDescription)")
     }

@@ -45,6 +45,12 @@ enum StepWriter {
         }
     }
 
+    private struct QuantKey: Hashable {
+        var x: Int64
+        var y: Int64
+        var z: Int64
+    }
+
     private static func f3(_ x: Double) -> String { String(format: "%.3f", x) }
     private static func f6(_ x: Double) -> String { String(format: "%.6f", x) }
 
@@ -52,33 +58,73 @@ enum StepWriter {
     static func write(_ mesh: TriMesh, name: String, to url: URL,
                       progress: ((Double) -> Void)? = nil,
                       isCancelled: (() -> Bool)? = nil) throws -> Info {
-        // 1) Triángulos válidos y vértices usados (en mm, Double)
+        // 1) Vértices a la precisión con que se escriben (0.001 mm; los que caen en el mismo punto se unen) y
+        //    triángulos válidos: sin vértices repetidos y sin ser una astilla de altura casi cero. Una sola cara
+        //    degenerada basta para que OpenCASCADE y otros programas de CAD no lean NINGUNA cara del casco.
+        let minHeightMM = 0.01
         let nvIn = mesh.vertices.count
-        var remap = [Int32](repeating: -1, count: nvIn)
-        var pts: [SIMD3<Double>] = []
-        var tri: [Int32] = []
-        tri.reserveCapacity(mesh.triangles.count)
+        var weldIndex = [Int32](repeating: -1, count: nvIn)      // vértice original → vértice unido
+        var weldOf: [QuantKey: Int32] = [:]
+        var weldPts: [SIMD3<Double>] = []                        // mm, ya redondeados a 0.001
+        func weld(_ v: Int) -> Int32 {
+            let known = weldIndex[v]
+            if known >= 0 { return known }
+            let p = mesh.vertices[v]
+            let q = QuantKey(x: Int64((Double(p.x) * 1_000_000).rounded()),
+                             y: Int64((Double(p.y) * 1_000_000).rounded()),
+                             z: Int64((Double(p.z) * 1_000_000).rounded()))
+            let id: Int32
+            if let e = weldOf[q] {
+                id = e
+            } else {
+                id = Int32(weldPts.count)
+                weldOf[q] = id
+                weldPts.append(SIMD3<Double>(Double(q.x) / 1000.0, Double(q.y) / 1000.0, Double(q.z) / 1000.0))
+            }
+            weldIndex[v] = id
+            return id
+        }
+        func usable(_ v: SIMD3<Float>) -> Bool {
+            return v.x.isFinite && v.y.isFinite && v.z.isFinite
+                && Swift.abs(v.x) < 1e5 && Swift.abs(v.y) < 1e5 && Swift.abs(v.z) < 1e5
+        }
+        var weldedTri: [Int32] = []
+        weldedTri.reserveCapacity(mesh.triangles.count)
         let ntIn = mesh.triangles.count / 3
         for t in 0..<ntIn {
             let a = Int(mesh.triangles[3 * t])
             let b = Int(mesh.triangles[3 * t + 1])
             let c = Int(mesh.triangles[3 * t + 2])
-            if a == b || b == c || a == c { continue }
             if a < 0 || b < 0 || c < 0 || a >= nvIn || b >= nvIn || c >= nvIn { continue }
-            let pa = mesh.vertices[a], pb = mesh.vertices[b], pc = mesh.vertices[c]
-            let e1 = SIMD3<Double>(Double(pb.x - pa.x), Double(pb.y - pa.y), Double(pb.z - pa.z)) * 1000.0
-            let e2 = SIMD3<Double>(Double(pc.x - pa.x), Double(pc.y - pa.y), Double(pc.z - pa.z)) * 1000.0
+            if a == b || b == c || a == c { continue }
+            if !usable(mesh.vertices[a]) || !usable(mesh.vertices[b]) || !usable(mesh.vertices[c]) { continue }
+            let wa = weld(a), wb = weld(b), wc = weld(c)
+            if wa == wb || wb == wc || wa == wc { continue }
+            let pa = weldPts[Int(wa)], pb = weldPts[Int(wb)], pc = weldPts[Int(wc)]
+            let e1 = pb - pa
+            let e2 = pc - pa
+            let e3 = pc - pb
             let cr = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
-            let len2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z
-            if !(len2 > 1e-12) { continue }          // sin área (o no finito)
-            for v in [a, b, c] {
-                if remap[v] < 0 {
-                    remap[v] = Int32(pts.count)
-                    let p = mesh.vertices[v]
-                    pts.append(SIMD3<Double>(Double(p.x), Double(p.y), Double(p.z)) * 1000.0)
-                }
-                tri.append(remap[v])
+            let area2 = (cr.x * cr.x + cr.y * cr.y + cr.z * cr.z).squareRoot()      // 2 × el área, en mm²
+            let l1 = (e1.x * e1.x + e1.y * e1.y + e1.z * e1.z).squareRoot()
+            let l2 = (e2.x * e2.x + e2.y * e2.y + e2.z * e2.z).squareRoot()
+            let l3 = (e3.x * e3.x + e3.y * e3.y + e3.z * e3.z).squareRoot()
+            let longest = Swift.max(l1, Swift.max(l2, l3))
+            if !(area2 > 0) || !(area2 >= minHeightMM * longest) { continue }       // altura = 2·área / lado mayor
+            weldedTri.append(wa); weldedTri.append(wb); weldedTri.append(wc)
+        }
+        // solo se escriben los vértices que alguna cara usa
+        var remap = [Int32](repeating: -1, count: weldPts.count)
+        var pts: [SIMD3<Double>] = []
+        var tri: [Int32] = []
+        tri.reserveCapacity(weldedTri.count)
+        for w in weldedTri {
+            let wi = Int(w)
+            if remap[wi] < 0 {
+                remap[wi] = Int32(pts.count)
+                pts.append(weldPts[wi])
             }
+            tri.append(remap[wi])
         }
         let nt = tri.count / 3
         if nt == 0 { throw StepError.empty }
