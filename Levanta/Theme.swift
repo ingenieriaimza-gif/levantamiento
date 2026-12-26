@@ -33,6 +33,35 @@ extension View {
 
 // MARK: - Botones
 
+/// Botón principal sobre la cámara: cápsula ámbar con texto negro. Apagado se ve gris y legible (con el estilo
+/// `borderedProminent` apagado salía negro sobre negro).
+struct HUDProminentButtonStyle: ButtonStyle {
+    /// `true`: ocupa todo el ancho disponible (panel inferior); `false`: se ajusta al texto.
+    var fill = true
+
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        ProminentBody(configuration: configuration, fill: fill)
+    }
+
+    private struct ProminentBody: View {
+        let configuration: ButtonStyleConfiguration
+        let fill: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.headline)
+                .foregroundStyle(isEnabled ? Color.black : Color.secondary)
+                .padding(.horizontal, 22)
+                .frame(maxWidth: fill ? CGFloat.infinity : nil, minHeight: 50)
+                .background(isEnabled ? Theme.accent : Color.white.opacity(0.12), in: Capsule(style: .continuous))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .scaleEffect(configuration.isPressed ? 0.985 : 1)
+                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+        }
+    }
+}
+
 /// Se encoge un poco al tocarlo (como los botones de iOS).
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: ButtonStyleConfiguration) -> some View {
@@ -168,5 +197,57 @@ struct HealthBanner: View {
             }
         }
         .animation(.snappy(duration: 0.28), value: health.notice)
+    }
+}
+
+// MARK: - Nombres legibles de los archivos
+
+/// Los archivos se llaman `Escaneo_2026-12-26_10-42-11_normal.step` o `RGBD_2026-12-26_09-15-02_parte1de2.zip`;
+/// en las listas se muestran como «Escaneo del 26 dic, 10:42» (el nombre real se conserva al compartir).
+enum ScanName {
+    private static let parser: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return f
+    }()
+
+    private static let shown: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.setLocalizedDateFormatFromTemplate("d MMM HH:mm")
+        return f
+    }()
+
+    private static func parts(_ url: URL) -> [String] {
+        url.deletingPathExtension().lastPathComponent.split(separator: "_").map(String.init)
+    }
+
+    /// Título corto; si el nombre no sigue el patrón de la app se muestra tal cual (sin la extensión).
+    static func title(_ url: URL) -> String {
+        let p = parts(url)
+        guard p.count >= 3, p[0] == "Escaneo" || p[0] == "RGBD",
+              let date = parser.date(from: p[1] + "_" + p[2]) else {
+            return url.deletingPathExtension().lastPathComponent
+        }
+        return "Escaneo del " + shown.string(from: date)
+    }
+
+    /// Lo que distingue a un archivo de otros del mismo escaneo: el nivel de detalle del modelo o la parte del paquete.
+    static func extra(_ url: URL) -> String? {
+        let p = parts(url)
+        guard p.count >= 4 else { return nil }
+        switch p[3] {
+        case "ligero": return "Ligero"
+        case "normal": return "Normal"
+        case "detallado": return "Detallado"
+        default:
+            // parte1de3 → "parte 1 de 3"
+            if p[3].hasPrefix("parte") {
+                let nums = p[3].dropFirst(5).components(separatedBy: "de")
+                if nums.count == 2, !nums[0].isEmpty, !nums[1].isEmpty { return "parte \(nums[0]) de \(nums[1])" }
+            }
+            return nil
+        }
     }
 }

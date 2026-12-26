@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var demoViewer = false           // solo en el modo de demostración (capturas automáticas)
+    @State private var settingsDetent: PresentationDetent = .medium
 
     /// Abrir Revisar 3D: sin modelo (elige solo lo más útil) o con un modelo de la PC elegido en "Mis escaneos".
     struct ReviewRequest: Identifiable {
@@ -58,11 +59,6 @@ struct ContentView: View {
                     NoLidarCard()
                 }
 
-                if engine.isScanning && engine.needRelocalize {
-                    RelocalizeCard(onContinue: { engine.resumeHere() })
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-
                 hud
             }
         }
@@ -70,8 +66,9 @@ struct ContentView: View {
         .onAppear {
             guard let scene = DemoMode.scene else { return }
             DemoMode.prepare(scene: scene, engine: engine)
-            showSettings = scene == "ajustes"
-            showScans = scene == "escaneos"
+            if scene == "ajustes-grande" { settingsDetent = .large }
+            showSettings = scene == "ajustes" || scene == "ajustes-grande"
+            showScans = scene == "escaneos" || scene == "escaneos-vacio"
             demoViewer = scene == "visor"
         }
         .sheet(isPresented: $demoViewer) {
@@ -85,7 +82,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(engine: engine)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.medium, .large], selection: $settingsDetent)
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showScans) {
@@ -154,6 +151,13 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
 
+            // se perdió la ubicación: el aviso va en el espacio libre, sin quedar tapado por el panel de abajo
+            if engine.isScanning && engine.needRelocalize {
+                RelocalizeCard(onContinue: { engine.resumeHere() })
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                Spacer(minLength: 0)
+            }
+
             notices
 
             bottomPanel
@@ -167,6 +171,7 @@ struct ContentView: View {
         .animation(.snappy(duration: 0.28), value: engine.tooFast)
         .animation(.snappy(duration: 0.28), value: engine.statusMessage)
         .animation(.snappy(duration: 0.28), value: engine.trackingHint)
+        .animation(.snappy(duration: 0.28), value: engine.needRelocalize)
         .animation(.snappy(duration: 0.28), value: toast)
     }
 
@@ -325,16 +330,11 @@ struct ContentView: View {
         .foregroundStyle(.primary)
     }
 
+    /// El modo se elige antes de empezar; mientras escaneas queda fijo y el texto de abajo del contador dice cuál es.
     @ViewBuilder
     private var modeRow: some View {
         if !engine.isScanning {
             ProcessModePicker(engine: engine, locked: modeLocked)
-        } else {
-            // el modo se elige antes de empezar y queda fijo mientras escaneas: aquí se ve cuál es
-            Label(phoneMode ? "Se procesa en el iPhone" : "Se procesa en la PC",
-                  systemImage: phoneMode ? "iphone" : "desktopcomputer")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -443,9 +443,11 @@ struct ContentView: View {
     }
 
     private func formatCount(_ n: Int) -> String {
-        if n >= 1_000_000 { return String(format: "%.2f M", Double(n) / 1_000_000) }
-        if n >= 1_000 { return String(format: "%.0f k", Double(n) / 1_000) }
-        return "\(n)"
+        let v = max(0, n)
+        if v >= 1_000_000 { return String(format: "%.2f M", Double(v) / 1_000_000) }
+        if v >= 100_000 { return String(format: "%.0f mil", Double(v) / 1_000) }
+        if v >= 10_000 { return String(format: "%.1f mil", Double(v) / 1_000) }
+        return v.formatted()
     }
 }
 
@@ -478,11 +480,7 @@ struct CameraAccessView: View {
                     UIApplication.shared.open(url)
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .tint(Theme.accent)
-            .foregroundStyle(.black)
+            .buttonStyle(HUDProminentButtonStyle(fill: false))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
@@ -629,6 +627,7 @@ struct ScansView: View {
                 var map: [String: ScanInfo] = [:]
                 var total = 0
                 let relative = RelativeDateTimeFormatter()
+                relative.locale = Locale(identifier: "es_MX")
                 relative.unitsStyle = .short
                 for u in list {
                     if Task.isCancelled { break }
@@ -661,9 +660,13 @@ struct ScansView: View {
     private func subtitle(_ url: URL) -> String {
         let kind = Self.kind(of: url)
         var parts = [kind.title]
+        if let extra = ScanName.extra(url) { parts.append(extra) }
         if let info = infos[url.path] {
             parts.append(info.size)
-            if !info.date.isEmpty { parts.append(info.date) }
+            // si el nombre no trae la fecha (archivos con otro nombre), se muestra cuándo se modificó
+            if !info.date.isEmpty, ScanName.title(url) == url.deletingPathExtension().lastPathComponent {
+                parts.append(info.date)
+            }
         }
         return parts.joined(separator: " · ")
     }
@@ -677,14 +680,15 @@ struct ScansView: View {
                 .frame(width: 40, height: 40)
                 .background(kind.color.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(url.deletingPathExtension().lastPathComponent)
+                // (Color.primary y no .primary: dentro de un botón, .primary es el nivel principal del color de acento)
+                Text(ScanName.title(url))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(subtitle(url))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -712,7 +716,7 @@ struct ScansView: View {
                     Text("Crear modelo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Crear modelo con las vistas de \(url.deletingPathExtension().lastPathComponent)")
+            .accessibilityLabel("Crear modelo con las vistas de \(ScanName.title(url))")
         } else {
             HStack(spacing: 4) {
                 primaryButton(url, kind: kind)
@@ -1097,11 +1101,7 @@ struct PCFinishButton: View {
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Theme.accent)
-        .foregroundStyle(.black)
+        .buttonStyle(HUDProminentButtonStyle())
         .disabled(!link.isConnected || link.pcFrames == 0)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Terminar y crear el modelo") { engine.finishOnPC() }
@@ -1251,18 +1251,20 @@ struct RelocalizeCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
-                .font(.system(size: 40, weight: .semibold))
+                .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .symbolEffect(.pulse, isActive: !reduceMotion)
             Text("Regresa al área anterior para reanudar")
                 .font(.headline)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text("El iPhone perdió su ubicación. Apunta despacio a algo que ya escaneaste; seguirá solo cuando coincida.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if showEscape {
                 Button("Seguir desde aquí", action: onContinue)
                     .buttonStyle(.bordered)
@@ -1272,8 +1274,8 @@ struct RelocalizeCard: View {
                     .transition(.opacity)
             }
         }
-        .padding(22)
-        .frame(maxWidth: 320)
+        .padding(18)
+        .frame(maxWidth: 340)
         .hudPanel(radius: 28)
         .animation(.snappy, value: showEscape)
         .task {

@@ -3,8 +3,24 @@
 App propia que usa directamente el sensor LiDAR del iPhone (ARKit) para crear nubes de puntos
 con color, en metros reales, y guardarlas como PLY.
 
-## Qué hace la versión 0.9 (0.9.2)
+## Qué hace la versión 0.9 (0.9.3)
 
+- **Interfaz al estilo de Apple** (0.9.3, app del iPhone): todo el HUD usa materiales del sistema (vidrio esmerilado con
+  borde fino), esquinas continuas, símbolos SF, zonas de toque de 44 pt, texto que sigue el tamaño de letra del
+  sistema, vibraciones suaves (`sensoryFeedback`) y animaciones `.snappy`. El botón de escanear es como el de la cámara de
+  iOS (aro blanco con círculo rojo que pasa a cuadrito), los textos de estado son cortos (la explicación va en un aviso
+  aparte), *Ajustes* y *Mis escaneos* son listas nativas (deslizar para borrar, menú «···» por archivo) y los estados vacíos,
+  sin cámara o sin LiDAR usan `ContentUnavailableView` con un botón a Ajustes.
+- **Estabilidad** (0.9.3): `SystemHealth.swift` vigila la memoria disponible y el calor del iPhone; si bajan, la vista en
+  vivo se aligera (menos puntos, menos cuadros por segundo) y, en nivel crítico, se libera la capa fina y se deja de
+  sumar al mapa en vivo (el escaneo sigue guardando cuadros). Se descartan los cuadros de ARKit con pose o
+  intrínsecos no finitos (un `NaN` convertido a entero detiene la app en Swift), la cámara se reinicia sola si ARKit
+  falla (hasta 3 veces por minuto), hay pantalla propia si se negó el permiso de cámara, se maneja la interrupción de
+  la sesión (llamada, Siri, otra app) con reubicación, y el visor 3D y la lista de escaneos ya no trabajan en el hilo
+  principal (armar la geometría y medir carpetas).
+- **Capturas automáticas**: `compilar-prueba.yml` también compila para el simulador de iOS y toma una captura de cada
+  pantalla con datos de ejemplo (`Levanta/DemoMode.swift`, argumento de arranque `-levanta-demo <pantalla>`; en la app
+  normal no hace nada). Quedan en la rama `resultado-capturas`.
 - **Dónde se procesa el escaneo**: antes de empezar, abajo hay un selector «Procesar en la PC | Procesar en el iPhone».
   - **En la PC** (por defecto): igual que siempre; el iPhone manda los cuadros a la PC y ella arma el modelo.
   - **En el iPhone**: escaneas sin PC, guardas los cuadros en el teléfono y, al terminar («Terminar y crear el STEP

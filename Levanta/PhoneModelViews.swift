@@ -49,11 +49,7 @@ struct PhoneFinishButton: View {
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .tint(Theme.accent)
-        .foregroundStyle(.black)
+        .buttonStyle(HUDProminentButtonStyle())
         .disabled(engine.keyframeCount < 3 || engine.modeler.isRunning)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
             ForEach(StepDetail.allCases) { d in
@@ -300,7 +296,8 @@ struct StlViewerSheet: View {
         let d = (b.hi - b.lo) * 1000
         let faces = mesh.triangleCount
         let facesText = faces >= 1000 ? String(format: "%.0f mil caras", Double(faces) / 1000) : "\(faces) caras"
-        return String(format: "%@ · %.0f × %.0f × %.0f mm", facesText, d.x, d.y, d.z)
+        let detail = ScanName.extra(url).map { $0 + " · " } ?? ""
+        return detail + String(format: "%@ · %.0f × %.0f × %.0f mm", facesText, d.x, d.y, d.z)
     }
 
     var body: some View {
@@ -318,7 +315,7 @@ struct StlViewerSheet: View {
                     ProgressView("Abriendo el modelo…")
                 }
             }
-            .navigationTitle(url.deletingPathExtension().lastPathComponent)
+            .navigationTitle(ScanName.title(url))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -367,8 +364,9 @@ struct MeshPreview: UIViewRepresentable {
         Task.detached(priority: .userInitiated) { [weak view] in
             let geometry = MeshGeometry.geometry(mesh)
             let bounds = mesh.bounds
+            guard let target = view else { return }
             await MainActor.run {
-                guard let view, let geometry, let b = bounds, let scene = view.scene else { return }
+                guard let geometry, let b = bounds, let scene = target.scene else { return }
                 let center = (b.lo + b.hi) * 0.5
                 let extent = b.hi - b.lo
                 let radius = max(Float(0.1), simd_length(extent) * 0.5)
@@ -383,7 +381,7 @@ struct MeshPreview: UIViewRepresentable {
                 cameraNode.position = SCNVector3(radius * 0.9, radius * 0.7, radius * 2.2)
                 cameraNode.look(at: SCNVector3(0, 0, 0))
                 scene.rootNode.addChildNode(cameraNode)
-                view.pointOfView = cameraNode
+                target.pointOfView = cameraNode
             }
         }
         return view

@@ -23,7 +23,7 @@ enum DemoMode {
     // MARK: Datos de ejemplo por pantalla
 
     static func prepare(scene: String, engine: ScanEngine) {
-        prepareFiles()
+        if scene == "escaneos-vacio" { clearFiles() } else { prepareFiles() }
         let link = engine.link
         engine.trackingOK = true
         engine.trackingText = "Estable"
@@ -85,6 +85,8 @@ enum DemoMode {
             engine.trackingOK = false
             engine.trackingText = "Iniciando…"
             engine.trackingHint = "Mueve el iPhone despacio para empezar."
+        case "escaneos-vacio":
+            link.demoScans = []
         case "sin-camara":
             engine.cameraDenied = true
         default:
@@ -104,6 +106,15 @@ enum DemoMode {
     }
 
     // MARK: Archivos de ejemplo en "Mis escaneos"
+
+    /// Deja vacía la carpeta de escaneos (solo existe en el simulador de las capturas, con el argumento `-levanta-demo`).
+    private static func clearFiles() {
+        guard let dir = try? ScanStore.folder() else { return }
+        let fm = FileManager.default
+        for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: item)
+        }
+    }
 
     private static func prepareFiles() {
         guard let dir = try? ScanStore.folder() else { return }

@@ -206,11 +206,31 @@ jobs:
           echo "app=$APP" >> capturas/dispositivo.txt
           xcrun simctl install "$UDID" "$APP" >> capturas/arranque.txt 2>&1
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 >> capturas/arranque.txt 2>&1
-          for esc in reposo escaneando escaneando-iphone reposo-iphone cobertura procesando-pc calor reubicar aviso ajustes escaneos visor sin-camara; do
-            xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$esc" >> capturas/lanzamiento.txt 2>&1
-            sleep 8
-            xcrun simctl io "$UDID" screenshot "capturas/$esc.png" >> capturas/lanzamiento.txt 2>&1
+          tomar() {
+            # $1 = pantalla, $2 = nombre del archivo; si la captura sale en blanco (la app aún arranca) se repite
+            xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$1" >> capturas/lanzamiento.txt 2>&1
+            sleep 6
+            for intento in 1 2 3 4; do
+              xcrun simctl io "$UDID" screenshot "capturas/$2.png" >> capturas/lanzamiento.txt 2>&1
+              TAM=$(stat -f %z "capturas/$2.png" 2>/dev/null || echo 0)
+              [ "$TAM" -gt 40000 ] && break
+              sleep 6
+            done
+            echo "$2 tam=$TAM intentos=$intento" >> capturas/intentos.txt
+            xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i levanta >> capturas/procesos.txt
+            echo "--- $2" >> capturas/procesos.txt
+          }
+          for esc in reposo escaneando escaneando-iphone cobertura calor reubicar aviso procesando-pc ajustes-grande escaneos escaneos-vacio visor; do
+            tomar "$esc" "$esc"
           done
+          # con la letra del sistema al máximo (accesibilidad) para ver que nada se corte
+          xcrun simctl ui "$UDID" content_size accessibility-extra-large >> capturas/arranque.txt 2>&1
+          for esc in escaneando-iphone reubicar escaneos; do
+            tomar "$esc" "${esc}_letra-grande"
+          done
+          xcrun simctl ui "$UDID" content_size large >> capturas/arranque.txt 2>&1
+          # registro de la app (errores y cierres) durante toda la prueba
+          xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'process == "Levanta"' 2>/dev/null | tail -n 600 > capturas/registro_app.txt
           for f in capturas/*.png; do sips -Z 1300 "$f" >/dev/null 2>&1; done
           # si la app se cerró sola en el simulador, el informe de cierre queda aquí
           ls -la "$HOME/Library/Logs/DiagnosticReports" > capturas/cierres.txt 2>&1
