@@ -4,10 +4,10 @@ name: Compilar prueba (ramas)
 #   1) prueba en la máquina Mac el código de modelado (el mismo que corre en el iPhone) con un escaneo
 #      sintético y deja los resultados;
 #   2) compila la app del iPhone sin firmar, solo para ver si hay errores.
-# No publica nada: deja el resultado en la rama "resultado-compilacion" y la IPA de prueba como artefacto.
+# No publica nada: deja el resultado en las ramas "resultado-<mac>" y la IPA de prueba como artefacto.
 on:
   push:
-    branches-ignore: [main, resultado-compilacion]
+    branches-ignore: [main, 'resultado-*']
     paths:
       - "Levanta/**"
       - "project.yml"
@@ -20,7 +20,14 @@ permissions:
 
 jobs:
   compilar:
-    runs-on: macos-15
+    name: compilar (${{ matrix.os }})
+    # Se prueba en varios tipos de Mac a la vez: a veces GitHub tarda más de 15 min en dar una máquina y cancela la espera,
+    # así que con varias hay más probabilidad de que alguna arranque. El resultado de cada una va a su propia rama.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -83,7 +90,7 @@ jobs:
           echo "== avisos de los archivos nuevos =="; cat avisos.txt
           cat estado_build.txt
 
-      - name: Dejar el resultado en la rama resultado-compilacion
+      - name: Dejar el resultado en la rama resultado-<mac>
         if: always()
         run: |
           mkdir -p out
@@ -96,14 +103,14 @@ jobs:
           cp prueba/salida_matriz/resumen_prueba.txt out/resumen_matriz.txt 2>/dev/null || true
           for f in prueba/salida_matriz/matriz_*.bin; do cp "$f" out/ 2>/dev/null || true; done
           for f in prueba/salida/modelo_*.step; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
-          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
+          echo "mac=${{ matrix.os }} rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
           cd out
-          git init -q -b resultado-compilacion
+          git init -q -b "resultado-${{ matrix.os }}"
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add .
           git commit -qm "Resultado de compilar ${GITHUB_REF_NAME} (${GITHUB_SHA})"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" resultado-compilacion
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "resultado-${{ matrix.os }}"
 
       - name: Fallar si algo no salió bien
         if: steps.build.outputs.code != '0' || steps.prueba.outputs.code != '0'
@@ -120,6 +127,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Levanta-prueba-ipa
+          name: Levanta-prueba-ipa-${{ matrix.os }}
           path: Levanta-prueba.ipa
           retention-days: 7
