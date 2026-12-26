@@ -253,19 +253,21 @@ final class DemoBackdrop: UIView {
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let w = rect.width, h = rect.height
-        // pared clara arriba (para ver cómo se lee todo sobre fondos claros) y piso más oscuro abajo
+        // pared clara arriba (para ver cómo se lee todo sobre fondos claros) y piso más oscuro abajo, pero con puntos
+        // en toda la pantalla (como la cámara real: la nube llega hasta el borde de abajo)
         let colors = [UIColor(red: 0.80, green: 0.80, blue: 0.78, alpha: 1).cgColor,
-                      UIColor(red: 0.50, green: 0.51, blue: 0.52, alpha: 1).cgColor,
-                      UIColor(red: 0.20, green: 0.21, blue: 0.22, alpha: 1).cgColor] as CFArray
+                      UIColor(red: 0.58, green: 0.58, blue: 0.58, alpha: 1).cgColor,
+                      UIColor(red: 0.36, green: 0.34, blue: 0.32, alpha: 1).cgColor] as CFArray
         if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1]) {
             ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: h), options: [])
         }
-        // tuberías y un tanque
+        // tuberías, un tanque y una caja en el piso
         let pipes: [(CGRect, UIColor)] = [
             (CGRect(x: 0, y: h * 0.30, width: w, height: h * 0.05), UIColor(red: 0.30, green: 0.45, blue: 0.62, alpha: 1)),
             (CGRect(x: 0, y: h * 0.40, width: w, height: h * 0.035), UIColor(red: 0.75, green: 0.30, blue: 0.22, alpha: 1)),
             (CGRect(x: w * 0.12, y: h * 0.26, width: w * 0.035, height: h * 0.40), UIColor(red: 0.62, green: 0.62, blue: 0.64, alpha: 1)),
-            (CGRect(x: w * 0.30, y: h * 0.50, width: w * 0.55, height: h * 0.14), UIColor(red: 0.85, green: 0.70, blue: 0.25, alpha: 1))
+            (CGRect(x: w * 0.30, y: h * 0.50, width: w * 0.55, height: h * 0.14), UIColor(red: 0.85, green: 0.70, blue: 0.25, alpha: 1)),
+            (CGRect(x: w * 0.06, y: h * 0.80, width: w * 0.38, height: h * 0.10), UIColor(red: 0.28, green: 0.40, blue: 0.30, alpha: 1))
         ]
         for (r, c) in pipes {
             ctx.setFillColor(c.cgColor)
@@ -275,9 +277,9 @@ final class DemoBackdrop: UIView {
         // nube de puntos de ejemplo sobre las tuberías y la pared
         var rng = Random(state: 42)
         let palette: [UIColor] = [.systemGreen, .systemYellow, .systemRed, .white, .systemTeal]
-        for _ in 0..<5200 {
+        for _ in 0..<7600 {
             let x = rng.next() * w
-            let y = rng.next() * h * 0.7
+            let y = rng.next() * h
             let c = palette[Int(rng.next() * CGFloat(palette.count - 1))]
             ctx.setFillColor(c.withAlphaComponent(0.9).cgColor)
             ctx.fill(CGRect(x: x, y: y, width: 2, height: 2))

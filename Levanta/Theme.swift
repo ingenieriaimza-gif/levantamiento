@@ -154,7 +154,7 @@ struct RecordButton: View {
                     .fill(Color.red)
                     .frame(width: recording ? 30 : 58, height: recording ? 30 : 58)
             }
-            .shadow(color: Color.black.opacity(0.35), radius: 6, y: 1)
+            .shadow(color: Color.black.opacity(0.45), radius: 8, y: 2)
             .frame(width: 84, height: 84)
             .contentShape(Circle())
             .opacity(isEnabled ? 1 : 0.35)
