@@ -21,7 +21,7 @@ struct ProcessModePicker: View {
             .disabled(locked)
             Text(engine.processMode == .pc
                  ? "La PC arma el modelo con fotos, Navisworks y SolidWorks."
-                 : "El iPhone arma un modelo STEP y lo compartes por WhatsApp. Ideal para zonas pequeñas.")
+                 : "El iPhone arma un modelo STEP (y STL para SolidWorks) y lo compartes por WhatsApp. Ideal para zonas pequeñas.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -93,7 +93,7 @@ struct PhoneModelSheet: View {
                 case .idle: Color.clear
                 }
             }
-            .navigationTitle("Modelo STEP")
+            .navigationTitle("Modelo 3D")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -152,55 +152,76 @@ struct PhoneModelSheet: View {
 
     // Terminado: vista previa y compartir
     private var doneView: some View {
-        VStack(spacing: 0) {
-            if let mesh = modeler.preview {
-                MeshPreview(mesh: mesh)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 260)
-            }
-            if let out = modeler.output {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(out.stepURL.lastPathComponent)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Group {
-                        row("Caras", countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
-                        row("Archivo", ByteCountFormatter.string(fromByteCount: Int64(out.bytes), countStyle: .file))
-                        row("Tamaño", out.dimensions)
-                        row("Precisión del vóxel", String(format: "%.1f mm", out.voxelMM))
-                    }
-                    Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones): sirve para ver, medir y como referencia en CAD.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        if !OpenInApp.shared.open(out.stepURL) { noAppForStep = true }
-                    } label: {
-                        Label("Abrir en eDrawings", systemImage: "cube.transparent")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(stepAccent)
-                    .foregroundStyle(.black)
-                    ShareLink(item: out.stepURL) {
-                        Label("Compartir (WhatsApp, Archivos, correo…)", systemImage: "square.and.arrow.up")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(stepAccent)
-                    Text("«Abrir en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings. En «Compartir» elige WhatsApp. El archivo también queda en la app Archivos › Levanta › Escaneos.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(spacing: 0) {
+                if let mesh = modeler.preview {
+                    MeshPreview(mesh: mesh)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 260)
                 }
-                .padding(16)
+                if let out = modeler.output {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(out.stepURL.deletingPathExtension().lastPathComponent)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Group {
+                            row("Caras", countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
+                            row("Archivo STEP", sizeText(out.bytes))
+                            if out.stlURL != nil { row("Archivo STL", sizeText(out.stlBytes)) }
+                            row("Tamaño", out.dimensions)
+                            row("Precisión del vóxel", String(format: "%.1f mm", out.voxelMM))
+                        }
+                        Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones): sirve para ver, medir y como referencia en CAD.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            if !OpenInApp.shared.open(out.stepURL) { noAppForStep = true }
+                        } label: {
+                            Label("Abrir el STEP en eDrawings", systemImage: "cube.transparent")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(stepAccent)
+                        .foregroundStyle(.black)
+                        ShareLink(item: out.stepURL) {
+                            Label("Compartir STEP (WhatsApp, Archivos, correo…)", systemImage: "square.and.arrow.up")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(stepAccent)
+                        if let stl = out.stlURL {
+                            ShareLink(item: stl) {
+                                Label("Compartir STL (para SolidWorks)", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(stepAccent)
+                            Text("SolidWorks tarda en abrir un STEP con muchas caras (cada triángulo es una cara). Para SolidWorks usa el STL: abre en segundos. Archivo › Abrir › tipo STL › Opciones › importar como malla, en milímetros.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("«Abrir el STEP en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings. En «Compartir» elige WhatsApp. Los archivos también quedan en la app Archivos › Levanta › Escaneos.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(16)
+                }
             }
         }
+    }
+
+    private func sizeText(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
     private func row(_ title: String, _ value: String) -> some View {

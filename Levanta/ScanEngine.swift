@@ -1648,14 +1648,14 @@ enum ScanStore {
         return try folder().appendingPathComponent("Escaneo_\(f.string(from: Date())).ply")
     }
 
-    /// Lo que hay guardado en el iPhone: nubes (.ply), paquetes (.zip), modelos (.step) y carpetas de vistas RGBD_…
+    /// Lo que hay guardado en el iPhone: nubes (.ply), paquetes (.zip), modelos (.step y .stl) y carpetas de vistas RGBD_…
     /// ya cerradas (con ellas se puede armar un STEP en cualquier momento).
     static func list() -> [URL] {
         guard let dir = try? folder(),
               let items = try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) else { return [] }
         return items.filter { url in
-            if ["ply", "zip", "step"].contains(url.pathExtension.lowercased()) { return true }
+            if ["ply", "zip", "step", "stl"].contains(url.pathExtension.lowercased()) { return true }
             return isFramesFolder(url)
         }.sorted { a, b in
             let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast

@@ -426,7 +426,8 @@ struct ScansView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.deletingPathExtension().lastPathComponent)
                     .font(.subheadline.weight(.medium))
-                Text(isFolder ? "Vistas para crear un STEP · \(size)" : size)
+                Text(isFolder ? "Vistas para crear un modelo (STEP y STL) · \(size)"
+                              : "\(url.pathExtension.uppercased()) · \(size)")
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
             }
@@ -441,7 +442,7 @@ struct ScansView: View {
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Crear STEP")
+                .accessibilityLabel("Crear modelo STEP y STL")
             } else {
                 if url.pathExtension.lowercased() == "step" {
                     Button {

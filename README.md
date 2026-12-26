@@ -8,17 +8,24 @@ con color, en metros reales, y guardarlas como PLY.
 - **Dónde se procesa el escaneo**: antes de empezar, abajo hay un selector «Procesar en la PC | Procesar en el iPhone».
   - **En la PC** (por defecto): igual que siempre; el iPhone manda los cuadros a la PC y ella arma el modelo.
   - **En el iPhone**: escaneas sin PC, guardas los cuadros en el teléfono y, al terminar («Terminar y crear el STEP
-    en el iPhone»), la app crea un modelo **STEP**. Lo puedes abrir con un botón en **eDrawings** (u otra app que
-    abra STEP: iOS muestra la lista corta y eliges) o compartirlo (hoja de compartir de iOS: WhatsApp, Archivos,
-    AirDrop, correo).
+    en el iPhone»), la app crea un modelo **STEP** y, junto a él, un **STL** con las mismas caras. El STEP lo puedes
+    abrir con un botón en **eDrawings** (u otra app que abra STEP: iOS muestra la lista corta y eliges); los dos
+    se comparten con la hoja de compartir de iOS (WhatsApp, Archivos, AirDrop, correo).
 - **Niveles de detalle del STEP**: Ligero (~15 mil caras), Normal (~50 mil) y Detallado (~150 mil).
   Con el escaneo sintético de prueba (14 m²) el error mediano contra la forma real fue de 0.5, 0.6 y 0.8 mm.
   Tarda de segundos a unos minutos según el escaneo y el iPhone; la app debe seguir abierta.
-- **STEP desde un escaneo guardado**: en *Mis escaneos*, cada carpeta de cuadros tiene «Crear STEP»
-  (se puede repetir con otro nivel de detalle mientras no borres la carpeta).
+- **Modelo desde un escaneo guardado**: en *Mis escaneos*, cada carpeta de cuadros tiene el botón del cubo
+  («Crear modelo STEP y STL»; se puede repetir con otro nivel de detalle mientras no borres la carpeta). Los
+  modelos aparecen en la lista como STEP y STL, con su botón de compartir (el STEP también con «abrir en eDrawings»).
 - **Qué es ese STEP**: una superficie hecha de triángulos planos (AP214, en mm, Y hacia arriba), no un sólido
   paramétrico. Se abre en CAD como cuerpos de superficie (uno por cada pieza conexa del escaneo) para medir,
-  tomar referencias o encimar un diseño. Se comprobó con OpenCASCADE; falta confirmarlo con cada CAD.
+  tomar referencias o encimar un diseño. Se comprobó con OpenCASCADE y en SolidWorks (entra como «conjunto de
+  superficies»), pero **SolidWorks tarda mucho en abrirlo**: cada triángulo es una cara plana que hay que crear y
+  coser (con 48 mil caras se tarda minutos). Para SolidWorks usa el STL (siguiente punto) o el nivel Ligero.
+- **STL para SolidWorks** (0.9.1): cada modelo se guarda también como STL binario, en mm, con los mismos ejes y
+  exactamente las mismas caras que el STEP (84 + 50 bytes por triángulo). SolidWorks lo abre como malla en
+  segundos: *Archivo › Abrir › tipo STL › Opciones › importar como malla*, en milímetros. Para verlo en el
+  iPhone usa el STEP en eDrawings (el STL no aparece en la lista oficial de formatos de eDrawings para iOS).
 - **Vista en vivo más fina**: los puntos mientras escaneas ahora son pequeños y con el **color real** de la
   cámara (como en *Revisar 3D*). En el icono de la PC (arriba) → «Vista en vivo» se elige el color (real o
   «qué falta») y el tamaño de los puntos (finos, normales, gruesos). El botón del sello de la barra superior

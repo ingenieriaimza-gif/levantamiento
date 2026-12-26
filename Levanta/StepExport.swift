@@ -32,6 +32,7 @@ enum StepWriter {
         var faces: Int
         var closedShells: Int
         var openShells: Int
+        var stlBytes: Int = 0           // 0 si no se pidió el STL o no se pudo escribir
     }
 
     enum StepError: LocalizedError {
@@ -57,7 +58,10 @@ enum StepWriter {
     /// Escribe `mesh` en `url`. `progress` recibe 0…1; `isCancelled` se consulta de vez en cuando.
     /// `minShellFaces`: los cascos de menos caras que eso no se escriben. Al unir puntos y descartar caras degeneradas
     /// puede quedar alguna cara suelta (unida al resto solo por un vértice); un CAD la vería como un cuerpo aparte.
+    /// `stlURL`: si se da, al terminar el STEP se escribe además un STL binario con exactamente las mismas caras (SolidWorks
+    /// lo abre en segundos; el STEP con muchas caras tarda). Si el STL no se puede escribir, el STEP sigue siendo válido.
     static func write(_ mesh: TriMesh, name: String, to url: URL, minShellFaces: Int = 1,
+                      stlURL: URL? = nil,
                       progress: ((Double) -> Void)? = nil,
                       isCancelled: (() -> Bool)? = nil) throws -> Info {
         // 1) Vértices a la precisión con que se escriben (0.001 mm; los que caen en el mismo punto se unen) y
@@ -209,6 +213,7 @@ enum StepWriter {
         // 4) Escritura por trozos
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+        if let stl = stlURL, fm.fileExists(atPath: stl.path) { try? fm.removeItem(at: stl) }   // no dejar un STL viejo suelto
         fm.createFile(atPath: url.path, contents: nil)
         let handle = try FileHandle(forWritingTo: url)
         var written = 0
@@ -338,7 +343,21 @@ enum StepWriter {
         put("ENDSEC;\nEND-ISO-10303-21;\n")
         try flush()
         progress?(1.0)
+
+        // STL con las mismas caras que el STEP (las de los cascos que se escribieron)
+        var stlBytes = 0
+        if let stl = stlURL {
+            do {
+                stlBytes = try StlWriter.write(points: pts, triangles: tri, groups: groups, to: stl,
+                                               isCancelled: isCancelled).bytes
+            } catch StepError.cancelled {
+                throw StepError.cancelled
+            } catch {
+                stlBytes = 0
+            }
+        }
         ok = true
-        return Info(bytes: written, faces: facesDone, closedShells: closedItems.count, openShells: openShells.count)
+        return Info(bytes: written, faces: facesDone, closedShells: closedItems.count, openShells: openShells.count,
+                    stlBytes: stlBytes)
     }
 }

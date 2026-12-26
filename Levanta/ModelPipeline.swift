@@ -28,8 +28,10 @@ enum ModelPipeline {
     struct Outcome {
         var mesh: TriMesh
         var stepURL: URL
+        var stlURL: URL?               // el mismo modelo en STL (nil si no se pudo escribir)
         var faces: Int
         var bytes: Int
+        var stlBytes: Int
         var voxel: Float
         var area: Double
         var rawTriangles: Int          // triángulos que salieron de la superficie, antes de simplificar
@@ -48,8 +50,8 @@ enum ModelPipeline {
         return "\(n)"
     }
 
-    /// Arma el modelo de `framesDir` y lo guarda como STEP en `outputURL`. Lanza `Cancelled` si
-    /// `isCancelled()` devuelve true en cualquier momento.
+    /// Arma el modelo de `framesDir` y lo guarda como STEP en `outputURL` (y como STL con el mismo nombre y las mismas
+    /// caras). Lanza `Cancelled` si `isCancelled()` devuelve true en cualquier momento.
     static func build(framesDir: URL, targetFaces: Int, voxelScale: Float = 1, outputURL: URL,
                       progress: @escaping Progress,
                       isCancelled: @escaping () -> Bool) throws -> Outcome {
@@ -102,10 +104,11 @@ enum ModelPipeline {
         finalMesh = MeshTools.orientConsistently(finalMesh).mesh
         try check()
 
-        // 6) archivo STEP
-        progress(0.92, "Escribiendo el archivo STEP (\(countText(finalMesh.triangleCount)) caras)…", true)
+        // 6) archivos STEP y STL
+        progress(0.92, "Escribiendo los archivos STEP y STL (\(countText(finalMesh.triangleCount)) caras)…", true)
+        let stlURL = outputURL.deletingPathExtension().appendingPathExtension("stl")
         let info = try StepWriter.write(finalMesh, name: outputURL.deletingPathExtension().lastPathComponent,
-                                        to: outputURL, minShellFaces: 12,
+                                        to: outputURL, minShellFaces: 12, stlURL: stlURL,
                                         progress: { p in progress(0.92 + 0.08 * p, nil, false) },
                                         isCancelled: isCancelled)
 
@@ -114,7 +117,8 @@ enum ModelPipeline {
             dims = String(format: "%.2f × %.2f × %.2f m (X × alto × Z)",
                           b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z)
         }
-        return Outcome(mesh: finalMesh, stepURL: outputURL, faces: info.faces, bytes: info.bytes,
+        return Outcome(mesh: finalMesh, stepURL: outputURL, stlURL: info.stlBytes > 0 ? stlURL : nil,
+                      faces: info.faces, bytes: info.bytes, stlBytes: info.stlBytes,
                       voxel: voxel, area: area, rawTriangles: rawTriangles,
                       cleanTriangles: cleaned.triangleCount,
                       closedShells: info.closedShells, openShells: info.openShells, dimensions: dims)

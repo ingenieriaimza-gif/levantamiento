@@ -42,7 +42,7 @@ jobs:
           mkdir -p prueba/datos prueba/salida
           unzip -q pruebas_ios/escaneo_sintetico.zip -d prueba/datos
           swiftc -O -wmo -o prueba/prueba_modelado \
-            Levanta/StepExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
+            Levanta/StepExport.swift Levanta/StlExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
             Levanta/ModelPipeline.swift pruebas_ios/main.swift > prueba/compilacion.log 2>&1
           code=$?
           echo "== compilación de la prueba (código $code) =="; head -n 80 prueba/compilacion.log
@@ -95,7 +95,7 @@ jobs:
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           grep -E "error:" xcodebuild.log | sort -u | head -200 > errores.txt || true
-          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|MeshSimplifier|ScanEngine|ContentView)\.swift" | sort -u | head -200 > avisos.txt || true
+          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|StlExport|OpenInApp|MeshSimplifier|ScanEngine|ContentView)\.swift" | sort -u | head -200 > avisos.txt || true
           grep -E "BUILD (SUCCEEDED|FAILED)" xcodebuild.log > estado_build.txt || true
           echo "== errores =="; cat errores.txt
           echo "== avisos de los archivos nuevos =="; cat avisos.txt
@@ -111,7 +111,7 @@ jobs:
           for f in prueba/ejecucion_*.log; do cp "$f" "out/prueba_$(basename "$f")" 2>/dev/null || true; done
           cp prueba/salida/resumen_prueba.txt out/ 2>/dev/null || true
           for f in prueba/salida/modelo_*.bin; do cp "$f" out/ 2>/dev/null || true; done
-          for f in prueba/salida/modelo_*.step; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
+          for f in prueba/salida/modelo_*.step prueba/salida/modelo_*.stl; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
           echo "mac=${{ matrix.os }} rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
           cd out
           git init -q -b "resultado-${{ matrix.os }}"

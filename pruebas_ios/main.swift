@@ -216,6 +216,92 @@ func validateStep(_ url: URL) -> [String] {
     return problems
 }
 
+/// Revisa el STL escrito como lo haría un programa de CAD o de mallas: tamaño exacto (84 + 50 bytes por triángulo),
+/// encabezado que no parezca STL de texto, números finitos, triángulos sin degenerar, normales acordes con el giro de
+/// los vértices y caras vecinas con el mismo sentido (la misma comprobación que el STEP).
+func validateStl(_ url: URL, expectedFaces: Int) -> [String] {
+    guard let data = try? Data(contentsOf: url) else { return ["no se pudo leer el STL"] }
+    var problems: [String] = []
+    if data.count < 84 { return ["el STL es demasiado corto (\(data.count) bytes)"] }
+    func u32(_ o: Int) -> UInt32 {
+        UInt32(data[o]) | (UInt32(data[o + 1]) << 8) | (UInt32(data[o + 2]) << 16) | (UInt32(data[o + 3]) << 24)
+    }
+    func f32(_ o: Int) -> Float { Float(bitPattern: u32(o)) }
+    if String(decoding: data[0..<5], as: UTF8.self).lowercased() == "solid" {
+        problems.append("el encabezado empieza con «solid» (algunos programas lo tomarían por un STL de texto)")
+    }
+    let n = Int(u32(80))
+    if n != expectedFaces { problems.append("el STL dice \(n) triángulos y el STEP \(expectedFaces)") }
+    if data.count != 84 + 50 * n { problems.append("el STL pesa \(data.count) bytes y tendría que pesar \(84 + 50 * n)") }
+    if data.count < 84 + 50 * n { return problems }          // si no, se leería fuera del archivo
+
+    struct V: Hashable { var x: UInt32; var y: UInt32; var z: UInt32 }
+    var ids: [V: Int32] = [:]
+    var edgeInfo: [UInt64: UInt8] = [:]       // bit 0: sentido del primer recorrido; bits 1-2: cuántas caras la usan (hasta 3)
+    var interior = 0, wrongWay = 0, nonManifold = 0
+    var nonFinite = 0, repeated = 0, degenerate = 0, badNormal = 0, badAttr = 0
+    func vertexID(_ o: Int) -> Int32 {
+        let key = V(x: u32(o), y: u32(o + 4), z: u32(o + 8))
+        if let id = ids[key] { return id }
+        let id = Int32(ids.count)
+        ids[key] = id
+        return id
+    }
+    func visit(_ a: Int32, _ b: Int32) {
+        let key = (UInt64(UInt32(min(a, b))) << 32) | UInt64(UInt32(max(a, b)))
+        let way: UInt8 = a < b ? 1 : 0
+        if let info = edgeInfo[key] {
+            let cnt = info >> 1
+            if cnt == 1 {
+                interior += 1
+                if (info & 1) == way { wrongWay += 1 }      // las dos caras la recorren en el mismo sentido
+            } else {
+                nonManifold += 1
+            }
+            edgeInfo[key] = (min(cnt + 1, 3) << 1) | (info & 1)
+        } else {
+            edgeInfo[key] = (1 << 1) | way
+        }
+    }
+    for i in 0..<n {
+        let o = 84 + 50 * i
+        var finite = true
+        for k in 0..<12 where !f32(o + 4 * k).isFinite { finite = false }
+        if !finite { nonFinite += 1; continue }
+        if data[o + 48] != 0 || data[o + 49] != 0 { badAttr += 1 }
+        let nrm = SIMD3<Double>(Double(f32(o)), Double(f32(o + 4)), Double(f32(o + 8)))
+        let p0 = SIMD3<Double>(Double(f32(o + 12)), Double(f32(o + 16)), Double(f32(o + 20)))
+        let p1 = SIMD3<Double>(Double(f32(o + 24)), Double(f32(o + 28)), Double(f32(o + 32)))
+        let p2 = SIMD3<Double>(Double(f32(o + 36)), Double(f32(o + 40)), Double(f32(o + 44)))
+        let a = vertexID(o + 12), b = vertexID(o + 24), c = vertexID(o + 36)
+        if a == b || b == c || a == c { repeated += 1; continue }
+        let e1 = p1 - p0, e2 = p2 - p0
+        let cr = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
+        let len = (cr.x * cr.x + cr.y * cr.y + cr.z * cr.z).squareRoot()
+        if !(len > 0) { degenerate += 1; continue }
+        let dot = (cr.x * nrm.x + cr.y * nrm.y + cr.z * nrm.z) / len
+        if !(dot > 0.9) { badNormal += 1 }
+        visit(a, b)
+        visit(b, c)
+        visit(c, a)
+    }
+    var open = 0
+    for (_, info) in edgeInfo where (info >> 1) == 1 { open += 1 }
+    if nonFinite > 0 { problems.append("\(nonFinite) triángulos con números que no son finitos") }
+    if repeated > 0 { problems.append("\(repeated) triángulos con un vértice repetido") }
+    if degenerate > 0 { problems.append("\(degenerate) triángulos de área cero") }
+    if badAttr > 0 { problems.append("\(badAttr) triángulos con el atributo distinto de cero") }
+    if badNormal * 1000 > max(n, 1) { problems.append("\(badNormal) normales que no concuerdan con el giro de los vértices") }
+    if interior > 0 && Double(wrongWay) / Double(interior) > 0.0005 {
+        problems.append("\(wrongWay) de \(interior) aristas con las caras en sentidos contrarios")
+    }
+    print("validación del STL: \(n) triángulos, \(ids.count) vértices únicos, \(data.count) bytes, "
+          + "aristas con sentido contrario: \(wrongWay) de \(interior), aristas con más de 2 caras: \(nonManifold), "
+          + "aristas de borde: \(open), normales dudosas: \(badNormal), "
+          + (problems.isEmpty ? "sin problemas" : problems.joined(separator: "; ")))
+    return problems
+}
+
 func fail(_ text: String) {
     print("FALLO: \(text)")
     failures.append(text)
@@ -254,10 +340,22 @@ do {
         if r.faces < 100 { fail("objetivo \(target): casi sin caras (\(r.faces))") }
         if size < 1000 { fail("objetivo \(target): el STEP casi no pesa (\(size) bytes)") }
         if r.bytes != size { fail("objetivo \(target): bytes del escritor (\(r.bytes)) ≠ tamaño del archivo (\(size))") }
+        let stlURL = stepURL.deletingPathExtension().appendingPathExtension("stl")
         if matrix {
             try? FileManager.default.removeItem(at: stepURL)
+            try? FileManager.default.removeItem(at: stlURL)
         } else {
             for problem in validateStep(stepURL) { fail("objetivo \(target): STEP con problemas: \(problem)") }
+            if r.stlURL == nil {
+                fail("objetivo \(target): no se escribió el STL")
+            } else {
+                let stlSize = (try? FileManager.default.attributesOfItem(atPath: stlURL.path)[.size] as? Int) ?? 0
+                if r.stlBytes != stlSize { fail("objetivo \(target): bytes del STL (\(r.stlBytes)) ≠ tamaño del archivo (\(stlSize))") }
+                if stlSize != 84 + 50 * r.faces {
+                    fail("objetivo \(target): el STL pesa \(stlSize) bytes y con \(r.faces) caras tendría que pesar \(84 + 50 * r.faces)")
+                }
+                for problem in validateStl(stlURL, expectedFaces: r.faces) { fail("objetivo \(target): STL con problemas: \(problem)") }
+            }
         }
     } catch {
         fail("objetivo \(target): \(error.localizedDescription)")
@@ -288,14 +386,17 @@ if extras {
         }
         if !cancelled { fail("cancelar en la fusión no detuvo el proceso") }
         if FileManager.default.fileExists(atPath: stepURL.path) { fail("al cancelar en la fusión quedó un STEP a medias") }
+        if FileManager.default.fileExists(atPath: stepURL.deletingPathExtension().appendingPathExtension("stl").path) {
+            fail("al cancelar en la fusión quedó un STL a medias")
+        }
         print("\(stamp()) cancelado tras \(views) vistas: \(cancelled ? "ok" : "MAL")")
     }
 
     // MARK: 3) cancelar durante la simplificación y durante la escritura
 
-    for (label, minFraction) in [("simplificación", 0.72), ("escritura del STEP", 0.95)] {
+    for (label, minFraction) in [("simplificación", 0.72), ("escritura del STEP", 0.95), ("escritura del STL", 1.0)] {
         print("\n=== cancelar durante la \(label) ===")
-        let stepURL = outDir.appendingPathComponent("cancelado_\(minFraction).step")
+        let stepURL = outDir.appendingPathComponent("cancelado_\(Int(minFraction * 100)).step")
         try? FileManager.default.removeItem(at: stepURL)
         var reached = false
         var cancelled = false
@@ -313,6 +414,9 @@ if extras {
         }
         if !cancelled { fail("cancelar durante la \(label) no detuvo el proceso") }
         if FileManager.default.fileExists(atPath: stepURL.path) { fail("al cancelar (\(label)) quedó un STEP a medias") }
+        if FileManager.default.fileExists(atPath: stepURL.deletingPathExtension().appendingPathExtension("stl").path) {
+            fail("al cancelar (\(label)) quedó un STL a medias")
+        }
         print("\(stamp()) \(label): \(cancelled ? "ok" : "MAL")")
     }
 

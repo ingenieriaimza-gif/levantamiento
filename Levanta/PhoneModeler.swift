@@ -9,7 +9,7 @@ enum ProcessMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Cuánto detalle lleva el modelo STEP (número aproximado de caras triangulares).
+/// Cuánto detalle lleva el modelo (número aproximado de caras triangulares, en el STEP y en el STL).
 enum StepDetail: String, CaseIterable, Identifiable {
     case light
     case normal
@@ -55,15 +55,15 @@ enum StepDetail: String, CaseIterable, Identifiable {
 
     var menuTitle: String {
         switch self {
-        case .light: return "Ligero · unas 15 mil caras (para compartir)"
+        case .light: return "Ligero · unas 15 mil caras (abre rápido en CAD)"
         case .normal: return "Normal · unas 50 mil caras"
-        case .detailed: return "Detallado · unas 150 mil caras (el más fiel)"
+        case .detailed: return "Detallado · 150 mil caras (el más fiel, pesado)"
         }
     }
 }
 
 /// Arma en el propio iPhone un modelo 3D a partir de las fotos y la profundidad que grabó el escaneo
-/// (carpeta RGBD_…) y lo guarda como STEP. Todo corre en un hilo aparte y se puede cancelar.
+/// (carpeta RGBD_…) y lo guarda como STEP y como STL. Todo corre en un hilo aparte y se puede cancelar.
 final class PhoneModeler: ObservableObject {
 
     enum Phase {
@@ -75,8 +75,10 @@ final class PhoneModeler: ObservableObject {
 
     struct Output {
         var stepURL: URL
+        var stlURL: URL?
         var faces: Int
         var bytes: Int
+        var stlBytes: Int
         var voxelMM: Double
         var dimensions: String
         var detail: StepDetail
@@ -193,7 +195,8 @@ final class PhoneModeler: ObservableObject {
                 progress: { [weak self] p, text, force in self?.report(p, text, force: force) },
                 isCancelled: { [weak self] in self?.isCancelled ?? true })
 
-            let result = Output(stepURL: built.stepURL, faces: built.faces, bytes: built.bytes,
+            let result = Output(stepURL: built.stepURL, stlURL: built.stlURL, faces: built.faces, bytes: built.bytes,
+                                stlBytes: built.stlBytes,
                                 voxelMM: Double(built.voxel) * 1000, dimensions: built.dimensions, detail: detail,
                                 closedShells: built.closedShells, openShells: built.openShells)
             let meshForPreview = built.mesh
