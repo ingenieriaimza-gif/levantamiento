@@ -53,7 +53,9 @@ struct ContentView: View {
             if cameraBlocked {
                 CameraAccessView()
             } else {
-                reticle
+                if !(engine.isScanning && engine.needRelocalize) {
+                    reticle
+                }
 
                 PhoneModelHost(modeler: engine.modeler, onClosed: { engine.resumeCameraAfterModel() })
 
@@ -73,6 +75,10 @@ struct ContentView: View {
             showSettings = scene == "ajustes" || scene == "ajustes-grande"
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
             demoViewer = scene == "visor"
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                DemoMode.markReady()
+            }
         }
         .sheet(isPresented: $demoViewer) {
             StlViewerSheet(url: DemoMode.sampleSTL)
@@ -425,12 +431,16 @@ struct ContentView: View {
                 review = ReviewRequest(model: nil)
             } label: {
                 Label("Revisar 3D", systemImage: "rotate.3d")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
             }
             Button {
                 showScans = true
             } label: {
                 Label("Mis escaneos", systemImage: "folder.fill")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -1132,7 +1142,7 @@ struct PCFinishButton: View {
         } label: {
             Label("Terminar y crear el modelo en la PC", systemImage: "checkmark.circle.fill")
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HUDProminentButtonStyle())

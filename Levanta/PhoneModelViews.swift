@@ -46,7 +46,7 @@ struct PhoneFinishButton: View {
         } label: {
             Label("Terminar y crear el STEP en el iPhone", systemImage: "cube.fill")
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HUDProminentButtonStyle())

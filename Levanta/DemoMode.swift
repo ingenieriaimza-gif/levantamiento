@@ -3,13 +3,18 @@ import UIKit
 import simd
 
 /// Modo de demostración para las capturas de pantalla automáticas (el simulador de GitHub no tiene cámara ni LiDAR):
-/// cada pantalla se llena con datos de ejemplo sobre un fondo que imita la cámara. Solo se activa con el argumento de
-/// arranque `-levanta-demo <pantalla>`; en la app normal no hace nada.
+/// cada pantalla se llena con datos de ejemplo sobre un fondo que imita la cámara. Solo se activa en el simulador con
+/// el argumento de arranque `-levanta-demo <pantalla>`; en un iPhone (y en la app normal) no hace nada.
 enum DemoMode {
+    /// Solo existe en el simulador: en un iPhone de verdad siempre es `nil`, así que nada de esto puede activarse.
     static let scene: String? = {
+        #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-levanta-demo"), i + 1 < args.count else { return nil }
         return args[i + 1]
+        #else
+        return nil
+        #endif
     }()
 
     static var isOn: Bool { scene != nil }
@@ -29,6 +34,14 @@ enum DemoMode {
     static var sampleSTL: URL {
         let dir = (try? ScanStore.folder()) ?? FileManager.default.temporaryDirectory
         return dir.appendingPathComponent("Escaneo_2026-12-26_10-42-11_normal.stl")
+    }
+
+    /// Avisa al script de las capturas que la pantalla de demostración ya está lista (así no se depende de la
+    /// velocidad del simulador): deja un archivo en la carpeta Documents de la app.
+    static func markReady() {
+        guard let docs = try? FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                      appropriateFor: nil, create: true) else { return }
+        try? Data("listo".utf8).write(to: docs.appendingPathComponent("demo_listo.txt"))
     }
 
     // MARK: Datos de ejemplo por pantalla
