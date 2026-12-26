@@ -1,0 +1,45 @@
+com.levanta.lidar: 10082
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reposo.png
+com.levanta.lidar: 12268
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneando.png
+com.levanta.lidar: 13382
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneando-iphone.png
+com.levanta.lidar: 14627
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/cobertura.png
+com.levanta.lidar: 15605
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/calor.png
+com.levanta.lidar: 16235
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar.png
+com.levanta.lidar: 16949
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/aviso.png
+com.levanta.lidar: 17656
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/procesando-pc.png
+com.levanta.lidar: 18666
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/ajustes-grande.png
+com.levanta.lidar: 19459
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos.png
+com.levanta.lidar: 19797
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos-vacio.png
+com.levanta.lidar: 20260
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/visor.png
+com.levanta.lidar: 20976
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneando-iphone_letra-grande.png
+com.levanta.lidar: 21978
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_letra-grande.png
+com.levanta.lidar: 22826
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos_letra-grande.png

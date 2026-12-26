@@ -1,0 +1,15 @@
+reposo tam=1813891 intentos=1
+escaneando tam=1679969 intentos=1
+escaneando-iphone tam=1702181 intentos=1
+cobertura tam=1599057 intentos=1
+calor tam=1692058 intentos=1
+reubicar tam=1827921 intentos=1
+aviso tam=1968439 intentos=1
+procesando-pc tam=1875869 intentos=1
+ajustes-grande tam=336275 intentos=1
+escaneos tam=382036 intentos=1
+escaneos-vacio tam=185990 intentos=1
+visor tam=339569 intentos=1
+escaneando-iphone_letra-grande tam=1870577 intentos=1
+reubicar_letra-grande tam=2065164 intentos=1
+escaneos_letra-grande tam=280727 intentos=1

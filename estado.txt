@@ -1,0 +1,1 @@
+rama=interfaz-apple commit=11165c40de6a6fc33168f6b5ccae0a3fdaa05bf6 compilacion_simulador=0

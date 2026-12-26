@@ -1,0 +1,600 @@
+2026-12-26 23:09:34.694 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to SystemShellManaged
+2026-12-26 23:09:34.694 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Key window needs update: 0; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10ed0bf40; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x0; reason: UIWindowScene: 0x10ed0bf40: Window scene became target of keyboard environment
+2026-12-26 23:09:34.695 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:34.696 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:34.765 Df Levanta[20260:e831] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIApplicationSceneDisplaySettings> on FBSSceneSettings
+2026-12-26 23:09:34.786 Df Levanta[20260:e831] [com.apple.UIKit:Orientation] <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2) Scene updated orientation preferences: none -> ( Pu )
+2026-12-26 23:09:34.787 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Key window API is scene-level: YES
+2026-12-26 23:09:34.787 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] UIWindowScene: 0x10ed0bf40: Window became key in scene: UIWindow: 0x10f2052d0; contextId: 0x873D1206: reason: UIWindowScene: 0x10ed0bf40: Window requested to become key in scene: 0x10f2052d0
+2026-12-26 23:09:34.787 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Key window needs update: 1; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10ed0bf40; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x10f2052d0; reason: UIWindowScene: 0x10ed0bf40: Window requested to become key in scene: 0x10f2052d0
+2026-12-26 23:09:34.787 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Window did become application key: UIWindow: 0x10f2052d0; contextId: 0x873D1206; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:34.787 Df Levanta[20260:e831] [com.apple.UIKit:EventDeferring] [0x600002909ff0] Begin local event deferring requested for token: 0x600002610240; environments: 1; reason: UIWindowScene: 0x10ed0bf40: Begin event deferring in keyboardFocus for window: 0x10f2052d0
+2026-12-26 23:09:34.791 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:34.792 Df Levanta[20260:e858] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x60000260df20; token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default; status: ancestor> was:target
+2026-12-26 23:09:34.793 Df Levanta[20260:e831] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:34.794 Df Levanta[20260:e831] [com.apple.UIKit:Application] Ignoring already applied deactivation reason: 5; deactivation reasons: 2080
+2026-12-26 23:09:34.794 Df Levanta[20260:e831] [com.apple.UIKit:Application] Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-26 23:09:34.794 Df Levanta[20260:e831] [com.apple.UIKit:Application] Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-26 23:09:34.794 Df Levanta[20260:e831] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneIntelligenceSupportSettings> on FBSSceneSettings
+2026-12-26 23:09:34.796 Df Levanta[20260:e858] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-26 23:09:34.796 Df Levanta[20260:e858] [com.apple.xpc:session] [0x600002112990] Session created.
+2026-12-26 23:09:34.796 Df Levanta[20260:e858] [com.apple.xpc:session] [0x600002112990] Session created from connection [0x10ed0ed00]
+2026-12-26 23:09:34.797 Df Levanta[20260:e858] [com.apple.xpc:connection] [0x10ed0ed00] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-26 23:09:34.797 Df Levanta[20260:e858] [com.apple.xpc:session] [0x600002112990] Session activated
+2026-12-26 23:09:34.798 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:34.834 A  Levanta[20260:e831] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-26 23:09:34.931 A  Levanta[20260:e831] (TCC) tcc_send_request_authorization() IPC
+2026-12-26 23:09:34.931 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10f00a3b0] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:09:34.935 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10f00a3b0] invalidated after the last release of the connection object
+2026-12-26 23:09:34.935 A  Levanta[20260:e831] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:09:34.935 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10ed10f50] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:09:34.941 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10ed10f50] invalidated after the last release of the connection object
+2026-12-26 23:09:35.001 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10f00bd80] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:35.002 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10ed141a0] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:35.003 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10f00c540] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:35.025 Df Levanta[20260:e857] [com.apple.CoreAnalytics:client] No XPC connection in Simulator
+2026-12-26 23:09:35.183 Df Levanta[20260:e857] [com.apple.xpc:connection] [0x10ed10c90] activating connection: mach=true listener=false peer=false name=com.apple.fontservicesd
+2026-12-26 23:09:35.185 Df Levanta[20260:e858] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=20260 task=Levanta[20260]/0#-1 LF=22
+2026-12-26 23:09:35.200 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 2
+2026-12-26 23:09:35.200 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Ending task with identifier 2 and description: <_UIBackgroundTaskInfo: 0x600001702b40>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 921 (elapsed = 1), _expireHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:09:35.200 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002107390> (used by background task with identifier 2: <_UIBackgroundTaskInfo: 0x600001702b40>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 921 (elapsed = 1))
+2026-12-26 23:09:35.499 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 1
+2026-12-26 23:09:35.499 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Ending task with identifier 1 and description: <_UIBackgroundTaskInfo: 0x600001701cc0>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 921 (elapsed = 1), _expireHandler: (null)
+2026-12-26 23:09:35.500 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002107390> (used by background task with identifier 1: <_UIBackgroundTaskInfo: 0x600001701cc0>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 921 (elapsed = 1))
+2026-12-26 23:09:35.500 Df Levanta[20260:e858] [com.apple.UIKit:BackgroundTask] Will invalidate assertion: <BKSProcessAssertion: 0x600002107390> for task identifier: 1
+2026-12-26 23:09:35.607 A  Levanta[20260:e858] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:35.630 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:39.812 A  Levanta[20260:e858] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:39.823 A  Levanta[20260:e858] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:39.917 Df Levanta[20260:e831] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:1 [762606B5-036D-45BF-84AA-171E5BEA1625] (reporting strategy default)>
+2026-12-26 23:09:39.917 Df Levanta[20260:e831] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:2 [1E82E5D1-D7D5-4D87-B142-2F5A2C847065] (reporting strategy default)>
+2026-12-26 23:09:39.917 Df Levanta[20260:e831] [com.apple.network:activity] Set activity <nw_activity 50:1 [762606B5-036D-45BF-84AA-171E5BEA1625] (reporting strategy default)> as the global parent
+2026-12-26 23:09:39.925 A  Levanta[20260:e859] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:40.006 Df Levanta[20260:e831] [com.apple.runningboard:connection] Creating side-channel connection to com.apple.runningboard
+2026-12-26 23:09:40.006 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10ef35d90] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:09:40.008 Df Levanta[20260:e831] [com.apple.runningboard:process] Hit the server for a process handle ae915c400004f24 that resolved to: [app<com.levanta.lidar((null))>:20260]
+2026-12-26 23:09:40.019 Df Levanta[20260:e831] [com.apple.UIKit:_UIVisualStyleRegistry] Warning: no visual style classes have been registered at all.
+2026-12-26 23:09:40.019 Df Levanta[20260:e831] [com.apple.UIKit:_UIVisualStyleRegistry] Warning: no visual style classes have been registered at all.
+2026-12-26 23:09:40.019 Df Levanta[20260:e831] [com.apple.UIKit:_UIVisualStyleRegistry] Note: no default visual style class registered as fallback for stylable class UIActivityIndicatorView
+2026-12-26 23:09:40.019 Df Levanta[20260:e831] [com.apple.UIKit:_UIVisualStyleRegistry] Note: no default visual style class registered as fallback for stylable class UIActivityIndicatorView
+2026-12-26 23:09:40.019 Df Levanta[20260:e831] [PrototypeTools:domain] Not observing PTDefaults on customer install.
+2026-12-26 23:09:40.478 Df Levanta[20260:e831] [com.apple.UIKit:UpdateScheduler] Target list changed: <CADisplay:LCD PurpleMain>
+2026-12-26 23:09:40.507 Df Levanta[20260:e831] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:40.508 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:40.522 Df Levanta[20260:e831] [com.apple.UIKit:EventDeferring] [0x600002909ff0] Scene target of event deferring environments did update: scene: 0x10ed0bf40; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:09:40.522 Df Levanta[20260:e831] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x10ed0bf40; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:40.523 Df Levanta[20260:e831] [com.apple.Accessibility:AXCommon] Read Per-App on Init: Smart invert = (null)
+2026-12-26 23:09:40.664 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:40.666 Df Levanta[20260:e831] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:40.666 Df Levanta[20260:e831] [com.apple.UIKit:Application] Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-26 23:09:40.667 Df Levanta[20260:e831] [com.apple.KeyboardArbiter:Client] Send setDeactivating: N (-DeactivationReason:SuspendedEventsOnly)
+2026-12-26 23:09:40.667 Df Levanta[20260:e831] [com.apple.UIKit:Application] Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-26 23:09:40.677 Df Levanta[20260:e831] [com.apple.KeyboardArbiter:Client] startConnection
+2026-12-26 23:09:40.678 Df Levanta[20260:e831] [com.apple.xpc:connection] [0x10f22d300] activating connection: mach=true listener=false peer=false name=com.apple.UIKit.KeyboardManagement.hosted
+2026-12-26 23:09:40.726 A  Levanta[20260:e831] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:09:40.785 E  Levanta[20260:e831] [com.apple.UIKit:UIFocus] SCNView implements focusItemsInRect: - caching for linear focus movement is limited as long as this view is on screen.
+2026-12-26 23:09:41.034 Df Levanta[20260:e831] [com.apple.KeyboardArbiter:Client] handleKeyboardChange: set currentKeyboard:N (wasKeyboard:N)
+2026-12-26 23:09:41.038 Df Levanta[20260:e831] [com.apple.UIKit:KeyboardArbiterClientLog] isWritingToolsHandlingKeyboardTracking:Y (WT ready:Y, Arbiter ready:Y)
+2026-12-26 23:09:41.114 Df Levanta[20260:e854] [com.apple.xpc:connection] [0x10ed80490] activating connection: mach=false listener=false peer=false name=com.apple.MTLCompilerService
+2026-12-26 23:09:41.209 Df Levanta[20260:e831] [com.apple.network:activity] <nw_activity 50:1 [762606B5-036D-45BF-84AA-171E5BEA1625] (global parent) (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 8988ms
+2026-12-26 23:09:41.209 Df Levanta[20260:e831] [com.apple.network:activity] <nw_activity 50:2 [1E82E5D1-D7D5-4D87-B142-2F5A2C847065] (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 8988ms
+2026-12-26 23:09:41.209 Df Levanta[20260:e831] [com.apple.network:activity] Unsetting the global parent activity <nw_activity 50:1 [762606B5-036D-45BF-84AA-171E5BEA1625] (global parent) (reporting strategy default) complete (reason success)>
+2026-12-26 23:09:41.209 Df Levanta[20260:e831] [com.apple.network:activity] Unset the global parent activity
+2026-12-26 23:09:41.258 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:41.835 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:41.865 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:41.900 Df Levanta[20260:e854] [com.apple.xpc:connection] [0x10ed80230] activating connection: mach=true listener=false peer=false name=com.apple.IOSurface.Remote
+2026-12-26 23:09:41.901 Df Levanta[20260:e854] (libMobileGestalt.dylib) Failed to copyDeviceTreeProperty(IODeviceTree:/arm-io soc-generation)
+2026-12-26 23:09:41.902 Df Levanta[20260:e854] (libMobileGestalt.dylib) Failed to get current SOC Generation string
+2026-12-26 23:09:41.928 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:43.171 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:43.181 A  Levanta[20260:e854] (Metal) compiling shader
+2026-12-26 23:09:49.529 Df Levanta[20260:e831] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 1, category name = (null)
+2026-12-26 23:09:49.530 Df Levanta[20260:e831] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 0, category name = UICTContentSizeCategoryAccessibilityXL
+2026-12-26 23:09:49.531 Df Levanta[20260:e831] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10ed0bf40> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:56.978 Df Levanta[20976:ef67] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=20976 task=Levanta[20976]/0#-1 LF=22
+2026-12-26 23:09:56.979 Df Levanta[20976:efbe] [com.apple.xpc:connection] [0x10c6050b0] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-26 23:09:56.980 Df Levanta[20976:ef67] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-26 23:09:56.985 Df Levanta[20976:efc0] [com.apple.BoardServices:XPCErrors] [C:1] Alloc com.apple.frontboard.systemappservices
+2026-12-26 23:09:56.986 Df Levanta[20976:efc0] [com.apple.xpc:connection] [0x10c605a10] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:09:56.990 A  Levanta[20976:efbf] (CoreFoundation) Loading Preferences From User Session CFPrefsD
+2026-12-26 23:09:56.993 Df Levanta[20976:efbe] [com.apple.UIKit:BackgroundTask] Creating new assertion because there is no existing background assertion.
+2026-12-26 23:09:57.022 Df Levanta[20976:efbe] [com.apple.UIKit:BackgroundTask] Creating new background assertion
+2026-12-26 23:09:57.029 Df Levanta[20976:efbe] [com.apple.UIKit:BackgroundTask] Created new background assertion <BKSProcessAssertion: 0x600002106cb0>
+2026-12-26 23:09:57.029 Df Levanta[20976:efbe] [com.apple.runningboard:connection] Initializing connection
+2026-12-26 23:09:57.033 Df Levanta[20976:efbe] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-26 23:09:57.033 Df Levanta[20976:efbf] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-26 23:09:57.034 Df Levanta[20976:efbf] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-26 23:09:57.034 Df Levanta[20976:efbf] [com.apple.xpc:connection] [0x10c6058a0] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:09:57.051 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason added: 10; deactivation reasons: 0 -> 1024; animating application lifecycle event: 0
+2026-12-26 23:09:57.070 Df Levanta[20976:ef67] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.open
+2026-12-26 23:09:57.074 A  Levanta[20976:efc4] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:57.092 Df Levanta[20976:efbf] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-26 23:09:57.093 Df Levanta[20976:efbf] [com.apple.runningboard:connection] Identity resolved as app<com.levanta.lidar((null))>
+2026-12-26 23:09:57.106 Df Levanta[20976:ef67] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.workspace-service
+2026-12-26 23:09:57.110 Df Levanta[20976:efbe] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002106cb0>
+2026-12-26 23:09:57.116 Df Levanta[20976:efbe] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x6000017007c0>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 943 (elapsed = 0).
+2026-12-26 23:09:57.122 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UIApplicationSceneKeyboardSettings on FBSSceneSettings
+2026-12-26 23:09:57.124 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneOcclusionSettings> on FBSSceneSettings
+2026-12-26 23:09:57.125 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneInterfaceProtectionSettings> on FBSSceneSettings
+2026-12-26 23:09:57.126 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferencesHostSettingsExtension on FBSSceneSettings
+2026-12-26 23:09:57.127 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneSafeAreaSettingsExtension on FBSSceneSettings
+2026-12-26 23:09:57.135 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferenceClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:09:57.136 Df Levanta[20976:ef67] [com.apple.FrontBoard:Common] FBSWorkspace registering source: com.apple.frontboard.systemappservices
+2026-12-26 23:09:57.137 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIHomeAffordanceHostSceneSettings> on FBSSceneSettings
+2026-12-26 23:09:57.138 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISystemShellSceneHostingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:09:57.140 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneRenderingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:09:57.141 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneRenderingEnvironmentClientSettings> on FBSSceneClientSettings
+2026-12-26 23:09:57.141 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneTransitioningHostSettings> on FBSSceneSettings
+2026-12-26 23:09:57.143 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneFocusSystemSettings> on FBSSceneSettings
+2026-12-26 23:09:57.144 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationSettingsExtension on FBSSceneSettings
+2026-12-26 23:09:57.146 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:09:57.147 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneWindowingControlClientSettings on FBSSceneClientSettings
+2026-12-26 23:09:57.149 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingContentSizePreferenceClientSettings> on FBSSceneClientSettings
+2026-12-26 23:09:57.150 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneHostingTraitCollectionPropagationSettings on FBSSceneSettings
+2026-12-26 23:09:57.152 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationSettings> on FBSSceneSettings
+2026-12-26 23:09:57.153 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:09:57.153 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingEventDeferringSettings> on FBSSceneSettings
+2026-12-26 23:09:57.154 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneSettings
+2026-12-26 23:09:57.154 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneClientSettings
+2026-12-26 23:09:57.154 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingViewControllerPreferencePropagationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:09:57.155 Df Levanta[20976:efbe] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneZoomTransitionSettings> on FBSSceneSettings
+2026-12-26 23:09:57.158 Df Levanta[20976:ef67] [com.apple.FrontBoard:Common] FBSWorkspace connected to endpoint : <BSServiceConnectionEndpoint: 0x6000002064c0; target: com.apple.frontboard.systemappservices; service: com.apple.frontboard.workspace-service>
+2026-12-26 23:09:57.166 Df Levanta[20976:ef67] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x6000030041b0 com.apple.frontboard.systemappservices> attempting immediate handshake from activate
+2026-12-26 23:09:57.168 Df Levanta[20976:ef67] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x6000030041b0 com.apple.frontboard.systemappservices> sent handshake
+2026-12-26 23:09:57.169 Df Levanta[20976:efbf] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneSettingsCore on FBSSceneSettings
+2026-12-26 23:09:57.172 Df Levanta[20976:efbf] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneClientSettingsCore on FBSSceneClientSettings
+2026-12-26 23:09:57.179 Df Levanta[20976:ef67] [com.apple.runningboard:general] Added observer for process assertions expiration warning: <_RBSExpirationWarningClient: 0x600000218d00>
+2026-12-26 23:09:57.184 Df Levanta[20976:efbf] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneSettings setting counterpart class: UIApplicationSceneSettings
+2026-12-26 23:09:57.184 Df Levanta[20976:efbf] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneClientSettings setting counterpart class: UIApplicationSceneClientSettings
+2026-12-26 23:09:57.185 Df Levanta[20976:efbf] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneTransitionContextCore on FBSSceneTransitionContext
+2026-12-26 23:09:57.196 Df Levanta[20976:ef67] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x10d70b350> for initial
+2026-12-26 23:09:57.198 Df Levanta[20976:ef67] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x10d70b350> for CADisplay KVO
+2026-12-26 23:09:57.202 Df Levanta[20976:ef67] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 1, category name = (null)
+2026-12-26 23:09:57.203 Df Levanta[20976:ef67] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 0, category name = UICTContentSizeCategoryAccessibilityXL
+2026-12-26 23:09:57.215 Df Levanta[20976:ef67] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-26 23:09:57.215 Df Levanta[20976:ef67] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:09:57.216 Df Levanta[20976:ef67] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:09:57.216 Df Levanta[20976:ef67] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:09:57.218 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason added: 11; deactivation reasons: 1024 -> 3072; animating application lifecycle event: 0
+2026-12-26 23:09:57.221 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason removed: 10; deactivation reasons: 3072 -> 2048; animating application lifecycle event: 0
+2026-12-26 23:09:57.223 Df Levanta[20976:ef67] [com.apple.UIKit:EventBus] Event Timing Profile for Touch: not found, path="/System/Library/EventTimingProfiles/Sim.Touch.plist"
+2026-12-26 23:09:57.223 Df Levanta[20976:ef67] [com.apple.UIKit:EventBus] Event Timing Profile for Pencil: not found, path="/System/Library/EventTimingProfiles/Sim.Pencil.plist"
+2026-12-26 23:09:57.223 Df Levanta[20976:ef67] [com.apple.UIKit:UpdateScheduler] Selected display: name=LCD (PurpleMain), id=1
+2026-12-26 23:09:57.235 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d909e60] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-26 23:09:57.426 Df Levanta[20976:ef67] [com.apple.BoardServices:XPCErrors] [C:2] Alloc com.apple.backboard.hid-services.xpc
+2026-12-26 23:09:57.427 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10c60b770] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:09:57.451 Df Levanta[20976:efc4] [com.apple.BackBoard:EventDelivery] BKSHIDEventDeliveryManager - connection activation
+2026-12-26 23:09:57.461 Df Levanta[20976:ef67] [com.apple.UIKit:BackgroundTask] Will add backgroundTask with taskName: Persistent SceneSession Map Update, expirationHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:09:57.462 Df Levanta[20976:ef67] [com.apple.UIKit:BackgroundTask] Reusing background assertion <BKSProcessAssertion: 0x600002106cb0>
+2026-12-26 23:09:57.462 Df Levanta[20976:ef67] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002106cb0>
+2026-12-26 23:09:57.462 Df Levanta[20976:ef67] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 944 (elapsed = 0).
+2026-12-26 23:09:57.462 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason added: 5; deactivation reasons: 2048 -> 2080; animating application lifecycle event: 1
+2026-12-26 23:09:57.463 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Should send trait collection or coordinate space update, interface style 1 -> 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.464 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.465 Df Levanta[20976:ef67] [com.apple.UIKit:HomeAffordanceObservation] Initializing: <_UIHomeAffordanceSceneNotifier: 0x600002914850>; with scene: <UIWindowScene: 0x10d809a50>
+2026-12-26 23:09:57.466 Df Levanta[20976:ef67] [com.apple.BacklightServices:scenes] 0x600000c16490 setDelegate:<0x600000c21290 _UIBacklightEnvironment> hasDelegate:YES for environment:sceneID:com.levanta.lidar-default
+2026-12-26 23:09:57.466 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.467 Df Levanta[20976:ef67] [com.apple.UIKit:EventDeferring] [0x60000290af40] Initialized with scene: <UIWindowScene: 0x10d809a50>; behavior: <_UIEventDeferringBehavior_iOS: 0x60000021dfc0>; availableForProcess: 1, systemShellManagesKeyboardFocus: 1
+2026-12-26 23:09:57.470 Df Levanta[20976:ef67] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x6000026062e0; process scope; status: target> was:none
+2026-12-26 23:09:57.470 Df Levanta[20976:efbe] [com.apple.BackBoard:EventDelivery] BKSHIDEventObserver - connection activation
+2026-12-26 23:09:57.470 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to LastOneWins
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Scene target of keyboard event deferring environment did change: 1; scene: UIWindowScene: 0x10d809a50; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:EventDeferring] [0x60000290af40] Scene target of event deferring environments did update: scene: 0x10d809a50; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x10d809a50; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Stack[KeyWindow] 0x600000c16a90: Taking no further action for migration from LastOneWins -> SystemShellManaged as there are no scenes
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to SystemShellManaged
+2026-12-26 23:09:57.471 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Key window needs update: 0; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10d809a50; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x0; reason: UIWindowScene: 0x10d809a50: Window scene became target of keyboard environment
+2026-12-26 23:09:57.472 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.472 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.824 Df Levanta[20976:ef67] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIApplicationSceneDisplaySettings> on FBSSceneSettings
+2026-12-26 23:09:57.898 Df Levanta[20976:ef67] [com.apple.UIKit:Orientation] <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2) Scene updated orientation preferences: none -> ( Pu )
+2026-12-26 23:09:57.899 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Key window API is scene-level: YES
+2026-12-26 23:09:57.899 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] UIWindowScene: 0x10d809a50: Window became key in scene: UIWindow: 0x10d90f130; contextId: 0xE12F84AB: reason: UIWindowScene: 0x10d809a50: Window requested to become key in scene: 0x10d90f130
+2026-12-26 23:09:57.899 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Key window needs update: 1; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10d809a50; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x10d90f130; reason: UIWindowScene: 0x10d809a50: Window requested to become key in scene: 0x10d90f130
+2026-12-26 23:09:57.899 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Window did become application key: UIWindow: 0x10d90f130; contextId: 0xE12F84AB; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:57.899 Df Levanta[20976:ef67] [com.apple.UIKit:EventDeferring] [0x60000290af40] Begin local event deferring requested for token: 0x6000026107e0; environments: 1; reason: UIWindowScene: 0x10d809a50: Begin event deferring in keyboardFocus for window: 0x10d90f130
+2026-12-26 23:09:57.904 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.904 Df Levanta[20976:efc4] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x6000026062e0; token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default; status: ancestor> was:target
+2026-12-26 23:09:57.905 Df Levanta[20976:ef67] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:57.906 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Ignoring already applied deactivation reason: 5; deactivation reasons: 2080
+2026-12-26 23:09:57.906 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-26 23:09:57.906 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-26 23:09:57.907 Df Levanta[20976:ef67] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneIntelligenceSupportSettings> on FBSSceneSettings
+2026-12-26 23:09:57.908 Df Levanta[20976:efbf] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-26 23:09:57.909 Df Levanta[20976:efbf] [com.apple.xpc:session] [0x600002116cb0] Session created.
+2026-12-26 23:09:57.909 Df Levanta[20976:efbf] [com.apple.xpc:session] [0x600002116cb0] Session created from connection [0x10d90b200]
+2026-12-26 23:09:57.909 Df Levanta[20976:efbf] [com.apple.xpc:connection] [0x10d90b200] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-26 23:09:57.910 Df Levanta[20976:efbf] [com.apple.xpc:session] [0x600002116cb0] Session activated
+2026-12-26 23:09:57.911 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:57.925 A  Levanta[20976:ef67] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-26 23:09:57.987 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 2
+2026-12-26 23:09:57.987 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Ending task with identifier 2 and description: <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 944 (elapsed = 0), _expireHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:09:57.987 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002106cb0> (used by background task with identifier 2: <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 944 (elapsed = 0))
+2026-12-26 23:09:58.164 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 1
+2026-12-26 23:09:58.164 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Ending task with identifier 1 and description: <_UIBackgroundTaskInfo: 0x6000017007c0>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 943 (elapsed = 2), _expireHandler: (null)
+2026-12-26 23:09:58.164 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002106cb0> (used by background task with identifier 1: <_UIBackgroundTaskInfo: 0x6000017007c0>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 943 (elapsed = 2))
+2026-12-26 23:09:58.164 Df Levanta[20976:efc4] [com.apple.UIKit:BackgroundTask] Will invalidate assertion: <BKSProcessAssertion: 0x600002106cb0> for task identifier: 1
+2026-12-26 23:09:58.188 A  Levanta[20976:ef67] (TCC) tcc_send_request_authorization() IPC
+2026-12-26 23:09:58.188 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10c60da30] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:09:58.200 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10c60da30] invalidated after the last release of the connection object
+2026-12-26 23:09:58.200 A  Levanta[20976:ef67] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:09:58.200 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d80bc30] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:09:58.204 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d80bc30] invalidated after the last release of the connection object
+2026-12-26 23:09:58.269 A  Levanta[20976:efbe] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:58.374 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10c612020] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:58.376 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d807bc0] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:58.377 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d906250] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:09:58.408 Df Levanta[20976:efbf] [com.apple.CoreAnalytics:client] No XPC connection in Simulator
+2026-12-26 23:09:58.575 Df Levanta[20976:efbe] [com.apple.xpc:connection] [0x10c612770] activating connection: mach=true listener=false peer=false name=com.apple.fontservicesd
+2026-12-26 23:09:58.578 Df Levanta[20976:efc4] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=20976 task=Levanta[20976]/0#-1 LF=22
+2026-12-26 23:09:59.095 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:59.481 Df Levanta[20976:ef67] [com.apple.renderbox:misc] RBDevice: initialized bg state: false
+2026-12-26 23:09:59.662 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d841310] activating connection: mach=true listener=false peer=false name=com.apple.IOSurface.Remote
+2026-12-26 23:09:59.709 A  Levanta[20976:efc1] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:59.713 Df Levanta[20976:ef67] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:1 [D8648B86-8EF1-46C5-AB0E-74AD7CFBB301] (reporting strategy default)>
+2026-12-26 23:09:59.713 Df Levanta[20976:ef67] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:2 [74D476D9-D9AF-4E85-926E-776F3C7E6B11] (reporting strategy default)>
+2026-12-26 23:09:59.713 Df Levanta[20976:ef67] [com.apple.network:activity] Set activity <nw_activity 50:1 [D8648B86-8EF1-46C5-AB0E-74AD7CFBB301] (reporting strategy default)> as the global parent
+2026-12-26 23:09:59.715 Df Levanta[20976:ef67] [com.apple.runningboard:connection] Creating side-channel connection to com.apple.runningboard
+2026-12-26 23:09:59.715 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d83c450] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:09:59.719 Df Levanta[20976:ef67] [com.apple.runningboard:process] Hit the server for a process handle 199c101c000051f0 that resolved to: [app<com.levanta.lidar((null))>:20976]
+2026-12-26 23:09:59.720 Df Levanta[20976:ef67] [com.apple.UIKit:UpdateScheduler] Target list changed: <CADisplay:LCD PurpleMain>
+2026-12-26 23:09:59.724 Df Levanta[20976:ef67] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:59.725 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:59.725 Df Levanta[20976:ef67] [com.apple.Accessibility:AXCommon] Read Per-App on Init: Smart invert = (null)
+2026-12-26 23:09:59.726 A  Levanta[20976:efc4] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:59.735 Df Levanta[20976:ef67] [com.apple.UIKit:EventDeferring] [0x60000290af40] Scene target of event deferring environments did update: scene: 0x10d809a50; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:09:59.735 Df Levanta[20976:ef67] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x10d809a50; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:09:59.738 Df Levanta[20976:ef67] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10d809a50> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:09:59.740 Df Levanta[20976:ef67] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:09:59.740 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-26 23:09:59.740 Df Levanta[20976:ef67] [com.apple.KeyboardArbiter:Client] Send setDeactivating: N (-DeactivationReason:SuspendedEventsOnly)
+2026-12-26 23:09:59.741 Df Levanta[20976:ef67] [com.apple.UIKit:Application] Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-26 23:09:59.744 Df Levanta[20976:ef67] [com.apple.KeyboardArbiter:Client] startConnection
+2026-12-26 23:09:59.744 Df Levanta[20976:ef67] [com.apple.xpc:connection] [0x10d715d00] activating connection: mach=true listener=false peer=false name=com.apple.UIKit.KeyboardManagement.hosted
+2026-12-26 23:09:59.787 A  Levanta[20976:ef67] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:09:59.819 A  Levanta[20976:efc4] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:09:59.922 Df Levanta[20976:ef67] [com.apple.KeyboardArbiter:Client] handleKeyboardChange: set currentKeyboard:N (wasKeyboard:N)
+2026-12-26 23:09:59.959 Df Levanta[20976:ef67] [com.apple.UIKit:KeyboardArbiterClientLog] isWritingToolsHandlingKeyboardTracking:Y (WT ready:Y, Arbiter ready:Y)
+2026-12-26 23:10:00.579 Df Levanta[20976:ef67] [com.apple.network:activity] <nw_activity 50:1 [D8648B86-8EF1-46C5-AB0E-74AD7CFBB301] (global parent) (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 6186ms
+2026-12-26 23:10:00.579 Df Levanta[20976:ef67] [com.apple.network:activity] <nw_activity 50:2 [74D476D9-D9AF-4E85-926E-776F3C7E6B11] (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 6186ms
+2026-12-26 23:10:00.579 Df Levanta[20976:ef67] [com.apple.network:activity] Unsetting the global parent activity <nw_activity 50:1 [D8648B86-8EF1-46C5-AB0E-74AD7CFBB301] (global parent) (reporting strategy default) complete (reason success)>
+2026-12-26 23:10:00.579 Df Levanta[20976:ef67] [com.apple.network:activity] Unset the global parent activity
+2026-12-26 23:10:16.143 Df Levanta[21978:f90e] [com.apple.xpc:connection] [0x102d05080] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-26 23:10:16.146 Df Levanta[21978:f88f] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=21978 task=Levanta[21978]/0#-1 LF=22
+2026-12-26 23:10:16.148 A  Levanta[21978:f90e] (CoreFoundation) Loading Preferences From User Session CFPrefsD
+2026-12-26 23:10:16.149 Df Levanta[21978:f88f] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-26 23:10:16.155 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Creating new assertion because there is no existing background assertion.
+2026-12-26 23:10:16.155 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Creating new background assertion
+2026-12-26 23:10:16.156 Df Levanta[21978:f90f] [com.apple.BoardServices:XPCErrors] [C:1] Alloc com.apple.frontboard.systemappservices
+2026-12-26 23:10:16.156 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Created new background assertion <BKSProcessAssertion: 0x60000210ead0>
+2026-12-26 23:10:16.156 Df Levanta[21978:f90d] [com.apple.runningboard:connection] Initializing connection
+2026-12-26 23:10:16.156 Df Levanta[21978:f90d] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-26 23:10:16.157 Df Levanta[21978:f90e] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-26 23:10:16.158 Df Levanta[21978:f90d] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-26 23:10:16.158 Df Levanta[21978:f90d] [com.apple.xpc:connection] [0x102a05200] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:10:16.158 Df Levanta[21978:f90f] [com.apple.xpc:connection] [0x102a056f0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:10:16.162 A  Levanta[21978:f913] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:16.165 Df Levanta[21978:f90e] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-26 23:10:16.172 Df Levanta[21978:f90e] [com.apple.runningboard:connection] Identity resolved as app<com.levanta.lidar((null))>
+2026-12-26 23:10:16.173 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x60000210ead0>
+2026-12-26 23:10:16.174 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x600001709640>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 963 (elapsed = 0).
+2026-12-26 23:10:16.175 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UIApplicationSceneKeyboardSettings on FBSSceneSettings
+2026-12-26 23:10:16.178 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneOcclusionSettings> on FBSSceneSettings
+2026-12-26 23:10:16.179 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneInterfaceProtectionSettings> on FBSSceneSettings
+2026-12-26 23:10:16.180 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferencesHostSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:16.182 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneSafeAreaSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:16.182 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason added: 10; deactivation reasons: 0 -> 1024; animating application lifecycle event: 0
+2026-12-26 23:10:16.184 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferenceClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:10:16.187 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIHomeAffordanceHostSceneSettings> on FBSSceneSettings
+2026-12-26 23:10:16.188 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISystemShellSceneHostingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:10:16.189 Df Levanta[21978:f88f] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.open
+2026-12-26 23:10:16.189 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneRenderingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:10:16.190 Df Levanta[21978:f88f] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.workspace-service
+2026-12-26 23:10:16.190 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneRenderingEnvironmentClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:16.192 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneTransitioningHostSettings> on FBSSceneSettings
+2026-12-26 23:10:16.192 Df Levanta[21978:f88f] [com.apple.FrontBoard:Common] FBSWorkspace registering source: com.apple.frontboard.systemappservices
+2026-12-26 23:10:16.193 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneFocusSystemSettings> on FBSSceneSettings
+2026-12-26 23:10:16.194 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:16.194 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:10:16.195 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneWindowingControlClientSettings on FBSSceneClientSettings
+2026-12-26 23:10:16.195 Df Levanta[21978:f88f] [com.apple.FrontBoard:Common] FBSWorkspace connected to endpoint : <BSServiceConnectionEndpoint: 0x60000020b700; target: com.apple.frontboard.systemappservices; service: com.apple.frontboard.workspace-service>
+2026-12-26 23:10:16.195 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingContentSizePreferenceClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:16.196 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneHostingTraitCollectionPropagationSettings on FBSSceneSettings
+2026-12-26 23:10:16.197 Df Levanta[21978:f88f] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x600003008120 com.apple.frontboard.systemappservices> attempting immediate handshake from activate
+2026-12-26 23:10:16.198 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationSettings> on FBSSceneSettings
+2026-12-26 23:10:16.198 Df Levanta[21978:f88f] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x600003008120 com.apple.frontboard.systemappservices> sent handshake
+2026-12-26 23:10:16.198 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:16.199 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingEventDeferringSettings> on FBSSceneSettings
+2026-12-26 23:10:16.200 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneSettings
+2026-12-26 23:10:16.200 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneClientSettings
+2026-12-26 23:10:16.201 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingViewControllerPreferencePropagationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:16.202 Df Levanta[21978:f90d] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneZoomTransitionSettings> on FBSSceneSettings
+2026-12-26 23:10:16.204 Df Levanta[21978:f913] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneSettingsCore on FBSSceneSettings
+2026-12-26 23:10:16.208 Df Levanta[21978:f88f] [com.apple.runningboard:general] Added observer for process assertions expiration warning: <_RBSExpirationWarningClient: 0x600000215040>
+2026-12-26 23:10:16.209 Df Levanta[21978:f913] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneClientSettingsCore on FBSSceneClientSettings
+2026-12-26 23:10:16.221 Df Levanta[21978:f88f] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x102a05c30> for initial
+2026-12-26 23:10:16.222 Df Levanta[21978:f913] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneSettings setting counterpart class: UIApplicationSceneSettings
+2026-12-26 23:10:16.222 Df Levanta[21978:f88f] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x102a05c30> for CADisplay KVO
+2026-12-26 23:10:16.223 Df Levanta[21978:f913] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneClientSettings setting counterpart class: UIApplicationSceneClientSettings
+2026-12-26 23:10:16.223 Df Levanta[21978:f913] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneTransitionContextCore on FBSSceneTransitionContext
+2026-12-26 23:10:16.225 Df Levanta[21978:f88f] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 1, category name = (null)
+2026-12-26 23:10:16.226 Df Levanta[21978:f88f] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 0, category name = UICTContentSizeCategoryAccessibilityXL
+2026-12-26 23:10:16.246 Df Levanta[21978:f88f] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-26 23:10:16.248 Df Levanta[21978:f88f] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:16.250 Df Levanta[21978:f88f] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:16.258 Df Levanta[21978:f88f] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:16.277 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason added: 11; deactivation reasons: 1024 -> 3072; animating application lifecycle event: 0
+2026-12-26 23:10:16.299 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason removed: 10; deactivation reasons: 3072 -> 2048; animating application lifecycle event: 0
+2026-12-26 23:10:16.301 Df Levanta[21978:f88f] [com.apple.UIKit:EventBus] Event Timing Profile for Touch: not found, path="/System/Library/EventTimingProfiles/Sim.Touch.plist"
+2026-12-26 23:10:16.301 Df Levanta[21978:f88f] [com.apple.UIKit:EventBus] Event Timing Profile for Pencil: not found, path="/System/Library/EventTimingProfiles/Sim.Pencil.plist"
+2026-12-26 23:10:16.301 Df Levanta[21978:f88f] [com.apple.UIKit:UpdateScheduler] Selected display: name=LCD (PurpleMain), id=1
+2026-12-26 23:10:16.311 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c05cf0] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-26 23:10:16.390 Df Levanta[21978:f88f] [com.apple.BoardServices:XPCErrors] [C:2] Alloc com.apple.backboard.hid-services.xpc
+2026-12-26 23:10:16.390 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102a0b4a0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:10:16.393 Df Levanta[21978:f90d] [com.apple.BackBoard:EventDelivery] BKSHIDEventDeliveryManager - connection activation
+2026-12-26 23:10:16.401 Df Levanta[21978:f88f] [com.apple.UIKit:BackgroundTask] Will add backgroundTask with taskName: Persistent SceneSession Map Update, expirationHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:10:16.401 Df Levanta[21978:f88f] [com.apple.UIKit:BackgroundTask] Reusing background assertion <BKSProcessAssertion: 0x60000210ead0>
+2026-12-26 23:10:16.401 Df Levanta[21978:f88f] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x60000210ead0>
+2026-12-26 23:10:16.401 Df Levanta[21978:f88f] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 963 (elapsed = 0).
+2026-12-26 23:10:16.403 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason added: 5; deactivation reasons: 2048 -> 2080; animating application lifecycle event: 1
+2026-12-26 23:10:16.404 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Should send trait collection or coordinate space update, interface style 1 -> 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.406 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.406 Df Levanta[21978:f88f] [com.apple.UIKit:HomeAffordanceObservation] Initializing: <_UIHomeAffordanceSceneNotifier: 0x600002910af0>; with scene: <UIWindowScene: 0x102d0d780>
+2026-12-26 23:10:16.406 Df Levanta[21978:f88f] [com.apple.BacklightServices:scenes] 0x600000c1e6d0 setDelegate:<0x600000c17b40 _UIBacklightEnvironment> hasDelegate:YES for environment:sceneID:com.levanta.lidar-default
+2026-12-26 23:10:16.407 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.408 Df Levanta[21978:f88f] [com.apple.UIKit:EventDeferring] [0x60000290e1b0] Initialized with scene: <UIWindowScene: 0x102d0d780>; behavior: <_UIEventDeferringBehavior_iOS: 0x6000002201e0>; availableForProcess: 1, systemShellManagesKeyboardFocus: 1
+2026-12-26 23:10:16.411 Df Levanta[21978:f910] [com.apple.BackBoard:EventDelivery] BKSHIDEventObserver - connection activation
+2026-12-26 23:10:16.411 Df Levanta[21978:f88f] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x60000260e820; process scope; status: target> was:none
+2026-12-26 23:10:16.411 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to LastOneWins
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Scene target of keyboard event deferring environment did change: 1; scene: UIWindowScene: 0x102d0d780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:EventDeferring] [0x60000290e1b0] Scene target of event deferring environments did update: scene: 0x102d0d780; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x102d0d780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Stack[KeyWindow] 0x600000c1e9d0: Taking no further action for migration from LastOneWins -> SystemShellManaged as there are no scenes
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to SystemShellManaged
+2026-12-26 23:10:16.412 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Key window needs update: 0; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x102d0d780; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x0; reason: UIWindowScene: 0x102d0d780: Window scene became target of keyboard environment
+2026-12-26 23:10:16.413 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.414 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.487 Df Levanta[21978:f88f] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIApplicationSceneDisplaySettings> on FBSSceneSettings
+2026-12-26 23:10:16.506 Df Levanta[21978:f88f] [com.apple.UIKit:Orientation] <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2) Scene updated orientation preferences: none -> ( Pu )
+2026-12-26 23:10:16.507 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Key window API is scene-level: YES
+2026-12-26 23:10:16.507 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] UIWindowScene: 0x102d0d780: Window became key in scene: UIWindow: 0x102a0d7d0; contextId: 0xE0AEE177: reason: UIWindowScene: 0x102d0d780: Window requested to become key in scene: 0x102a0d7d0
+2026-12-26 23:10:16.507 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Key window needs update: 1; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x102d0d780; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x102a0d7d0; reason: UIWindowScene: 0x102d0d780: Window requested to become key in scene: 0x102a0d7d0
+2026-12-26 23:10:16.507 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Window did become application key: UIWindow: 0x102a0d7d0; contextId: 0xE0AEE177; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:16.507 Df Levanta[21978:f88f] [com.apple.UIKit:EventDeferring] [0x60000290e1b0] Begin local event deferring requested for token: 0x60000260c300; environments: 1; reason: UIWindowScene: 0x102d0d780: Begin event deferring in keyboardFocus for window: 0x102a0d7d0
+2026-12-26 23:10:16.511 Df Levanta[21978:f90d] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x60000260e820; token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default; status: ancestor> was:target
+2026-12-26 23:10:16.511 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.513 Df Levanta[21978:f88f] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:16.515 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Ignoring already applied deactivation reason: 5; deactivation reasons: 2080
+2026-12-26 23:10:16.515 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-26 23:10:16.516 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-26 23:10:16.516 Df Levanta[21978:f88f] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneIntelligenceSupportSettings> on FBSSceneSettings
+2026-12-26 23:10:16.517 Df Levanta[21978:f910] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-26 23:10:16.518 Df Levanta[21978:f910] [com.apple.xpc:session] [0x600002107340] Session created.
+2026-12-26 23:10:16.518 Df Levanta[21978:f910] [com.apple.xpc:session] [0x600002107340] Session created from connection [0x102e0eae0]
+2026-12-26 23:10:16.518 Df Levanta[21978:f910] [com.apple.xpc:connection] [0x102e0eae0] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-26 23:10:16.518 Df Levanta[21978:f910] [com.apple.xpc:session] [0x600002107340] Session activated
+2026-12-26 23:10:16.520 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:16.534 A  Levanta[21978:f88f] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-26 23:10:16.755 A  Levanta[21978:f88f] (TCC) tcc_send_request_authorization() IPC
+2026-12-26 23:10:16.755 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c051a0] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:10:16.759 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c051a0] invalidated after the last release of the connection object
+2026-12-26 23:10:16.759 A  Levanta[21978:f88f] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:10:16.759 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c08880] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:10:16.762 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c08880] invalidated after the last release of the connection object
+2026-12-26 23:10:16.824 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102e11560] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:16.825 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102a12490] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:16.826 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c05170] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:16.845 Df Levanta[21978:f910] [com.apple.CoreAnalytics:client] No XPC connection in Simulator
+2026-12-26 23:10:16.918 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 2
+2026-12-26 23:10:16.918 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Ending task with identifier 2 and description: <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 963 (elapsed = 0), _expireHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:10:16.918 Df Levanta[21978:f90d] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x60000210ead0> (used by background task with identifier 2: <_UIBackgroundTaskInfo: 0x60000171a680>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 963 (elapsed = 0))
+2026-12-26 23:10:17.031 Df Levanta[21978:f910] [com.apple.xpc:connection] [0x102e0fa60] activating connection: mach=true listener=false peer=false name=com.apple.fontservicesd
+2026-12-26 23:10:17.033 Df Levanta[21978:f913] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=21978 task=Levanta[21978]/0#-1 LF=22
+2026-12-26 23:10:17.197 Df Levanta[21978:f910] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 1
+2026-12-26 23:10:17.198 Df Levanta[21978:f910] [com.apple.UIKit:BackgroundTask] Ending task with identifier 1 and description: <_UIBackgroundTaskInfo: 0x600001709640>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 963 (elapsed = 1), _expireHandler: (null)
+2026-12-26 23:10:17.198 Df Levanta[21978:f910] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x60000210ead0> (used by background task with identifier 1: <_UIBackgroundTaskInfo: 0x600001709640>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 963 (elapsed = 1))
+2026-12-26 23:10:17.198 Df Levanta[21978:f910] [com.apple.UIKit:BackgroundTask] Will invalidate assertion: <BKSProcessAssertion: 0x60000210ead0> for task identifier: 1
+2026-12-26 23:10:17.317 A  Levanta[21978:f913] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:17.473 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:18.120 A  Levanta[21978:f910] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:18.132 Df Levanta[21978:f88f] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:1 [EDDB31F8-14B4-48A7-8A2C-361E5402BAC7] (reporting strategy default)>
+2026-12-26 23:10:18.132 Df Levanta[21978:f88f] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:2 [289775AB-A6A1-4DF4-A6CE-ABB93C005397] (reporting strategy default)>
+2026-12-26 23:10:18.133 Df Levanta[21978:f88f] [com.apple.network:activity] Set activity <nw_activity 50:1 [EDDB31F8-14B4-48A7-8A2C-361E5402BAC7] (reporting strategy default)> as the global parent
+2026-12-26 23:10:18.140 Df Levanta[21978:f88f] [com.apple.runningboard:connection] Creating side-channel connection to com.apple.runningboard
+2026-12-26 23:10:18.140 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102a3a230] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:10:18.145 A  Levanta[21978:f910] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:18.146 Df Levanta[21978:f88f] [com.apple.runningboard:process] Hit the server for a process handle 1fe6ad9f000055da that resolved to: [app<com.levanta.lidar((null))>:21978]
+2026-12-26 23:10:18.149 Df Levanta[21978:f88f] [com.apple.UIKit:UpdateScheduler] Target list changed: <CADisplay:LCD PurpleMain>
+2026-12-26 23:10:18.155 Df Levanta[21978:f88f] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:18.156 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:18.171 Df Levanta[21978:f88f] [com.apple.UIKit:EventDeferring] [0x60000290e1b0] Scene target of event deferring environments did update: scene: 0x102d0d780; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:10:18.171 Df Levanta[21978:f88f] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x102d0d780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:18.172 Df Levanta[21978:f88f] [com.apple.Accessibility:AXCommon] Read Per-App on Init: Smart invert = (null)
+2026-12-26 23:10:18.180 Df Levanta[21978:f88f] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x102d0d780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:18.183 Df Levanta[21978:f88f] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:18.183 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-26 23:10:18.184 Df Levanta[21978:f88f] [com.apple.KeyboardArbiter:Client] Send setDeactivating: N (-DeactivationReason:SuspendedEventsOnly)
+2026-12-26 23:10:18.184 Df Levanta[21978:f88f] [com.apple.UIKit:Application] Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-26 23:10:18.261 A  Levanta[21978:f88f] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:10:18.345 A  Levanta[21978:f912] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:18.346 Df Levanta[21978:f88f] [com.apple.renderbox:misc] RBDevice: initialized bg state: false
+2026-12-26 23:10:18.362 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102c2a2c0] activating connection: mach=true listener=false peer=false name=com.apple.IOSurface.Remote
+2026-12-26 23:10:18.402 Df Levanta[21978:f88f] [com.apple.KeyboardArbiter:Client] startConnection
+2026-12-26 23:10:18.406 Df Levanta[21978:f88f] [com.apple.xpc:connection] [0x102d466d0] activating connection: mach=true listener=false peer=false name=com.apple.UIKit.KeyboardManagement.hosted
+2026-12-26 23:10:18.502 Df Levanta[21978:f88f] [com.apple.KeyboardArbiter:Client] handleKeyboardChange: set currentKeyboard:N (wasKeyboard:N)
+2026-12-26 23:10:18.513 Df Levanta[21978:f88f] [com.apple.UIKit:KeyboardArbiterClientLog] isWritingToolsHandlingKeyboardTracking:Y (WT ready:Y, Arbiter ready:Y)
+2026-12-26 23:10:19.214 Df Levanta[21978:f88f] [com.apple.network:activity] <nw_activity 50:1 [EDDB31F8-14B4-48A7-8A2C-361E5402BAC7] (global parent) (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 5438ms
+2026-12-26 23:10:19.214 Df Levanta[21978:f88f] [com.apple.network:activity] <nw_activity 50:2 [289775AB-A6A1-4DF4-A6CE-ABB93C005397] (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 5437ms
+2026-12-26 23:10:19.214 Df Levanta[21978:f88f] [com.apple.network:activity] Unsetting the global parent activity <nw_activity 50:1 [EDDB31F8-14B4-48A7-8A2C-361E5402BAC7] (global parent) (reporting strategy default) complete (reason success)>
+2026-12-26 23:10:19.214 Df Levanta[21978:f88f] [com.apple.network:activity] Unset the global parent activity
+2026-12-26 23:10:32.758 Df Levanta[22826:10034] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=22826 task=Levanta[22826]/0#-1 LF=22
+2026-12-26 23:10:32.759 Df Levanta[22826:1004b] [com.apple.xpc:connection] [0x10bb07810] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-26 23:10:32.761 Df Levanta[22826:10034] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-26 23:10:32.762 Df Levanta[22826:1004e] [com.apple.BoardServices:XPCErrors] [C:1] Alloc com.apple.frontboard.systemappservices
+2026-12-26 23:10:32.763 Df Levanta[22826:1004e] [com.apple.xpc:connection] [0x10be051f0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:10:32.766 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Creating new assertion because there is no existing background assertion.
+2026-12-26 23:10:32.766 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Creating new background assertion
+2026-12-26 23:10:32.766 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Created new background assertion <BKSProcessAssertion: 0x600002109540>
+2026-12-26 23:10:32.766 Df Levanta[22826:1004b] [com.apple.runningboard:connection] Initializing connection
+2026-12-26 23:10:32.766 Df Levanta[22826:1004b] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-26 23:10:32.767 Df Levanta[22826:10052] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-26 23:10:32.767 A  Levanta[22826:1004d] (CoreFoundation) Loading Preferences From User Session CFPrefsD
+2026-12-26 23:10:32.777 Df Levanta[22826:10052] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-26 23:10:32.778 Df Levanta[22826:10052] [com.apple.xpc:connection] [0x10bb07700] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:10:32.779 A  Levanta[22826:10051] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:32.781 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason added: 10; deactivation reasons: 0 -> 1024; animating application lifecycle event: 0
+2026-12-26 23:10:32.782 Df Levanta[22826:10052] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-26 23:10:32.782 Df Levanta[22826:10052] [com.apple.runningboard:connection] Identity resolved as app<com.levanta.lidar((null))>
+2026-12-26 23:10:32.783 Df Levanta[22826:10034] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.open
+2026-12-26 23:10:32.783 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002109540>
+2026-12-26 23:10:32.783 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x600001709b40>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 979 (elapsed = 0).
+2026-12-26 23:10:32.784 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UIApplicationSceneKeyboardSettings on FBSSceneSettings
+2026-12-26 23:10:32.785 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneOcclusionSettings> on FBSSceneSettings
+2026-12-26 23:10:32.786 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneInterfaceProtectionSettings> on FBSSceneSettings
+2026-12-26 23:10:32.787 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferencesHostSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:32.787 Df Levanta[22826:10034] [com.apple.BoardServices:Injection] activating monitor for service com.apple.frontboard.workspace-service
+2026-12-26 23:10:32.787 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneSafeAreaSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:32.788 Df Levanta[22826:10034] [com.apple.FrontBoard:Common] FBSWorkspace registering source: com.apple.frontboard.systemappservices
+2026-12-26 23:10:32.789 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneLayoutPreferenceClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:10:32.790 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIHomeAffordanceHostSceneSettings> on FBSSceneSettings
+2026-12-26 23:10:32.791 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISystemShellSceneHostingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:10:32.792 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneRenderingEnvironmentSettings on FBSSceneSettings
+2026-12-26 23:10:32.792 Df Levanta[22826:10034] [com.apple.FrontBoard:Common] FBSWorkspace connected to endpoint : <BSServiceConnectionEndpoint: 0x600000211b00; target: com.apple.frontboard.systemappservices; service: com.apple.frontboard.workspace-service>
+2026-12-26 23:10:32.792 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneRenderingEnvironmentClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:32.793 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneTransitioningHostSettings> on FBSSceneSettings
+2026-12-26 23:10:32.793 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneFocusSystemSettings> on FBSSceneSettings
+2026-12-26 23:10:32.793 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationSettingsExtension on FBSSceneSettings
+2026-12-26 23:10:32.794 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneOrientationClientSettingsExtension on FBSSceneClientSettings
+2026-12-26 23:10:32.794 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneWindowingControlClientSettings on FBSSceneClientSettings
+2026-12-26 23:10:32.795 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingContentSizePreferenceClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:32.795 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension _UISceneHostingTraitCollectionPropagationSettings on FBSSceneSettings
+2026-12-26 23:10:32.796 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationSettings> on FBSSceneSettings
+2026-12-26 23:10:32.797 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingSheetPresentationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:32.797 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingEventDeferringSettings> on FBSSceneSettings
+2026-12-26 23:10:32.798 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneSettings
+2026-12-26 23:10:32.798 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <UIKit__UITypedKeyValueSceneSettings> on FBSSceneClientSettings
+2026-12-26 23:10:32.799 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneHostingViewControllerPreferencePropagationClientSettings> on FBSSceneClientSettings
+2026-12-26 23:10:32.799 Df Levanta[22826:1004b] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneZoomTransitionSettings> on FBSSceneSettings
+2026-12-26 23:10:32.800 Df Levanta[22826:10034] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x600003000510 com.apple.frontboard.systemappservices> attempting immediate handshake from activate
+2026-12-26 23:10:32.801 Df Levanta[22826:10034] [com.apple.FrontBoard:Common] <FBSWorkspaceScenesClient:0x600003000510 com.apple.frontboard.systemappservices> sent handshake
+2026-12-26 23:10:32.803 Df Levanta[22826:10051] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneSettingsCore on FBSSceneSettings
+2026-12-26 23:10:32.805 Df Levanta[22826:10051] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneClientSettingsCore on FBSSceneClientSettings
+2026-12-26 23:10:32.810 Df Levanta[22826:10034] [com.apple.runningboard:general] Added observer for process assertions expiration warning: <_RBSExpirationWarningClient: 0x60000021c500>
+2026-12-26 23:10:32.814 Df Levanta[22826:10051] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneSettings setting counterpart class: UIApplicationSceneSettings
+2026-12-26 23:10:32.815 Df Levanta[22826:10051] [com.apple.FrontBoard:SceneExtension] UIMutableApplicationSceneClientSettings setting counterpart class: UIApplicationSceneClientSettings
+2026-12-26 23:10:32.815 Df Levanta[22826:10051] [com.apple.FrontBoard:SceneExtension] Realizing settings extension FBSSceneTransitionContextCore on FBSSceneTransitionContext
+2026-12-26 23:10:32.816 Df Levanta[22826:10034] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x10bf076e0> for initial
+2026-12-26 23:10:32.817 Df Levanta[22826:10034] [com.apple.UIKit:UIScreen] Evaluated capturing state as 0 on <UIScreen: 0x10bf076e0> for CADisplay KVO
+2026-12-26 23:10:32.819 Df Levanta[22826:10034] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 1, category name = (null)
+2026-12-26 23:10:32.820 Df Levanta[22826:10034] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 0, category name = UICTContentSizeCategoryAccessibilityXL
+2026-12-26 23:10:32.828 Df Levanta[22826:10034] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-26 23:10:32.829 Df Levanta[22826:10034] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:32.829 Df Levanta[22826:10034] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:32.829 Df Levanta[22826:10034] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-26 23:10:32.831 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason added: 11; deactivation reasons: 1024 -> 3072; animating application lifecycle event: 0
+2026-12-26 23:10:32.834 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason removed: 10; deactivation reasons: 3072 -> 2048; animating application lifecycle event: 0
+2026-12-26 23:10:32.835 Df Levanta[22826:10034] [com.apple.UIKit:EventBus] Event Timing Profile for Touch: not found, path="/System/Library/EventTimingProfiles/Sim.Touch.plist"
+2026-12-26 23:10:32.835 Df Levanta[22826:10034] [com.apple.UIKit:EventBus] Event Timing Profile for Pencil: not found, path="/System/Library/EventTimingProfiles/Sim.Pencil.plist"
+2026-12-26 23:10:32.835 Df Levanta[22826:10034] [com.apple.UIKit:UpdateScheduler] Selected display: name=LCD (PurpleMain), id=1
+2026-12-26 23:10:32.840 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10bb0a850] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-26 23:10:32.912 Df Levanta[22826:10034] [com.apple.BoardServices:XPCErrors] [C:2] Alloc com.apple.backboard.hid-services.xpc
+2026-12-26 23:10:32.912 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10c004260] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-26 23:10:32.914 Df Levanta[22826:10051] [com.apple.BackBoard:EventDelivery] BKSHIDEventDeliveryManager - connection activation
+2026-12-26 23:10:32.921 Df Levanta[22826:10034] [com.apple.UIKit:BackgroundTask] Will add backgroundTask with taskName: Persistent SceneSession Map Update, expirationHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:10:32.921 Df Levanta[22826:10034] [com.apple.UIKit:BackgroundTask] Reusing background assertion <BKSProcessAssertion: 0x600002109540>
+2026-12-26 23:10:32.921 Df Levanta[22826:10034] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002109540>
+2026-12-26 23:10:32.921 Df Levanta[22826:10034] [com.apple.UIKit:BackgroundTask] Created background task <_UIBackgroundTaskInfo: 0x600001704d80>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 979 (elapsed = 0).
+2026-12-26 23:10:32.922 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason added: 5; deactivation reasons: 2048 -> 2080; animating application lifecycle event: 1
+2026-12-26 23:10:32.922 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Should send trait collection or coordinate space update, interface style 1 -> 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:32.923 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:32.924 Df Levanta[22826:10034] [com.apple.UIKit:HomeAffordanceObservation] Initializing: <_UIHomeAffordanceSceneNotifier: 0x600002911ea0>; with scene: <UIWindowScene: 0x10bf05780>
+2026-12-26 23:10:32.924 Df Levanta[22826:10034] [com.apple.BacklightServices:scenes] 0x600000c1ea30 setDelegate:<0x600000c1ea60 _UIBacklightEnvironment> hasDelegate:YES for environment:sceneID:com.levanta.lidar-default
+2026-12-26 23:10:32.925 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:32.925 Df Levanta[22826:10034] [com.apple.UIKit:EventDeferring] [0x600002911f80] Initialized with scene: <UIWindowScene: 0x10bf05780>; behavior: <_UIEventDeferringBehavior_iOS: 0x600000220640>; availableForProcess: 1, systemShellManagesKeyboardFocus: 1
+2026-12-26 23:10:32.928 Df Levanta[22826:1004f] [com.apple.BackBoard:EventDelivery] BKSHIDEventObserver - connection activation
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x600002604780; process scope; status: target> was:none
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to LastOneWins
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Scene target of keyboard event deferring environment did change: 1; scene: UIWindowScene: 0x10bf05780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:EventDeferring] [0x600002911f80] Scene target of event deferring environments did update: scene: 0x10bf05780; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x10bf05780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Stack[KeyWindow] 0x600000c1ebe0: Taking no further action for migration from LastOneWins -> SystemShellManaged as there are no scenes
+2026-12-26 23:10:32.928 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Setting default evaluation strategy for UIUserInterfaceIdiomPhone to SystemShellManaged
+2026-12-26 23:10:32.929 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Key window needs update: 0; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10bf05780; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x0; reason: UIWindowScene: 0x10bf05780: Window scene became target of keyboard environment
+2026-12-26 23:10:32.929 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:32.930 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:32.991 Df Levanta[22826:10034] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UIApplicationSceneDisplaySettings> on FBSSceneSettings
+2026-12-26 23:10:33.012 Df Levanta[22826:10034] [com.apple.UIKit:Orientation] <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2) Scene updated orientation preferences: none -> ( Pu )
+2026-12-26 23:10:33.012 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Key window API is scene-level: YES
+2026-12-26 23:10:33.012 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] UIWindowScene: 0x10bf05780: Window became key in scene: UIWindow: 0x10be08740; contextId: 0xC7311F98: reason: UIWindowScene: 0x10bf05780: Window requested to become key in scene: 0x10be08740
+2026-12-26 23:10:33.012 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Key window needs update: 1; currentKeyWindowScene: 0x0; evaluatedKeyWindowScene: 0x10bf05780; currentApplicationKeyWindow: 0x0; evaluatedApplicationKeyWindow: 0x10be08740; reason: UIWindowScene: 0x10bf05780: Window requested to become key in scene: 0x10be08740
+2026-12-26 23:10:33.012 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Window did become application key: UIWindow: 0x10be08740; contextId: 0xC7311F98; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:33.013 Df Levanta[22826:10034] [com.apple.UIKit:EventDeferring] [0x600002911f80] Begin local event deferring requested for token: 0x600002610660; environments: 1; reason: UIWindowScene: 0x10bf05780: Begin event deferring in keyboardFocus for window: 0x10be08740
+2026-12-26 23:10:33.016 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:33.018 Df Levanta[22826:10051] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x600002604780; token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default; status: ancestor> was:target
+2026-12-26 23:10:33.018 Df Levanta[22826:10034] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:33.019 Df Levanta[22826:10034] [com.apple.UIKit:Application] Ignoring already applied deactivation reason: 5; deactivation reasons: 2080
+2026-12-26 23:10:33.019 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-26 23:10:33.019 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-26 23:10:33.019 Df Levanta[22826:10034] [com.apple.FrontBoard:SceneExtension] Realizing settings extension <_UISceneIntelligenceSupportSettings> on FBSSceneSettings
+2026-12-26 23:10:33.021 Df Levanta[22826:1004b] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-26 23:10:33.021 Df Levanta[22826:1004b] [com.apple.xpc:session] [0x60000210f340] Session created.
+2026-12-26 23:10:33.021 Df Levanta[22826:1004b] [com.apple.xpc:session] [0x60000210f340] Session created from connection [0x10be07260]
+2026-12-26 23:10:33.021 Df Levanta[22826:1004b] [com.apple.xpc:connection] [0x10be07260] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-26 23:10:33.022 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:33.023 Df Levanta[22826:1004b] [com.apple.xpc:session] [0x60000210f340] Session activated
+2026-12-26 23:10:33.030 A  Levanta[22826:10034] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-26 23:10:33.149 A  Levanta[22826:10034] (TCC) tcc_send_request_authorization() IPC
+2026-12-26 23:10:33.150 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10c007960] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:10:33.154 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10c007960] invalidated after the last release of the connection object
+2026-12-26 23:10:33.154 A  Levanta[22826:10034] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:10:33.154 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10bf11590] activating connection: mach=true listener=false peer=false name=com.apple.tccd
+2026-12-26 23:10:33.158 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10bf11590] invalidated after the last release of the connection object
+2026-12-26 23:10:33.238 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10c005550] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:33.241 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10be058f0] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:33.244 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10be05a20] activating connection: mach=true listener=false peer=false name=com.apple.metal.simulator
+2026-12-26 23:10:33.261 Df Levanta[22826:10051] [com.apple.CoreAnalytics:client] No XPC connection in Simulator
+2026-12-26 23:10:33.433 Df Levanta[22826:10051] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 2
+2026-12-26 23:10:33.433 Df Levanta[22826:10051] [com.apple.UIKit:BackgroundTask] Ending task with identifier 2 and description: <_UIBackgroundTaskInfo: 0x600001704d80>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 979 (elapsed = 1), _expireHandler: <__NSGlobalBlock__: 0x7ff840854ae0>
+2026-12-26 23:10:33.433 Df Levanta[22826:10051] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002109540> (used by background task with identifier 2: <_UIBackgroundTaskInfo: 0x600001704d80>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 979 (elapsed = 1))
+2026-12-26 23:10:33.434 Df Levanta[22826:10051] [com.apple.xpc:connection] [0x10be12db0] activating connection: mach=true listener=false peer=false name=com.apple.fontservicesd
+2026-12-26 23:10:33.437 Df Levanta[22826:10051] [com.apple.securityd:SecWarning] SecTaskLoadEntitlements failed error=22 cs_flags=200, pid=22826 task=Levanta[22826]/0#-1 LF=22
+2026-12-26 23:10:33.798 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Ending background task with UIBackgroundTaskIdentifier: 1
+2026-12-26 23:10:33.798 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Ending task with identifier 1 and description: <_UIBackgroundTaskInfo: 0x600001709b40>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 979 (elapsed = 1), _expireHandler: (null)
+2026-12-26 23:10:33.798 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002109540> (used by background task with identifier 1: <_UIBackgroundTaskInfo: 0x600001709b40>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 979 (elapsed = 1))
+2026-12-26 23:10:33.798 Df Levanta[22826:1004b] [com.apple.UIKit:BackgroundTask] Will invalidate assertion: <BKSProcessAssertion: 0x600002109540> for task identifier: 1
+2026-12-26 23:10:33.826 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:33.901 A  Levanta[22826:1004b] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:34.305 A  Levanta[22826:10051] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:34.313 Df Levanta[22826:10034] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:1 [6F2ED2DA-BE08-4273-AEA6-DD51FF02FA97] (reporting strategy default)>
+2026-12-26 23:10:34.313 Df Levanta[22826:10034] [com.apple.network:activity] Create activity from XPC object <nw_activity 50:2 [498E27E5-8E7F-4948-A6C0-D803BB0B661B] (reporting strategy default)>
+2026-12-26 23:10:34.316 Df Levanta[22826:10034] [com.apple.network:activity] Set activity <nw_activity 50:1 [6F2ED2DA-BE08-4273-AEA6-DD51FF02FA97] (reporting strategy default)> as the global parent
+2026-12-26 23:10:34.318 A  Levanta[22826:1004b] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:34.430 A  Levanta[22826:1004b] (RunningBoardServices) didChangeInheritances
+2026-12-26 23:10:34.600 Df Levanta[22826:10034] [PrototypeTools:domain] Not observing PTDefaults on customer install.
+2026-12-26 23:10:34.631 Df Levanta[22826:10034] [com.apple.runningboard:connection] Creating side-channel connection to com.apple.runningboard
+2026-12-26 23:10:34.631 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10bb165b0] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-26 23:10:34.633 Df Levanta[22826:10034] [com.apple.runningboard:process] Hit the server for a process handle a50bbbd0000592a that resolved to: [app<com.levanta.lidar((null))>:22826]
+2026-12-26 23:10:35.479 Df Levanta[22826:10034] [com.apple.UIKit:UpdateScheduler] Target list changed: <CADisplay:LCD PurpleMain>
+2026-12-26 23:10:35.481 Df Levanta[22826:10034] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:35.483 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:35.492 Df Levanta[22826:10034] [com.apple.UIKit:EventDeferring] [0x600002911f80] Scene target of event deferring environments did update: scene: 0x10bf05780; current systemShellManagesKeyboardFocus: 1; systemShellManagesKeyboardFocusForScene: 1; eligibleForRecordRemoval: 1;
+2026-12-26 23:10:35.492 Df Levanta[22826:10034] [com.apple.UIKit:KeyWindow] Scene became target of keyboard event deferring environment: UIWindowScene: 0x10bf05780; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.levanta.lidar-default
+2026-12-26 23:10:35.492 Df Levanta[22826:10034] [com.apple.Accessibility:AXCommon] Read Per-App on Init: Smart invert = (null)
+2026-12-26 23:10:35.527 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
+2026-12-26 23:10:35.528 Df Levanta[22826:10034] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: sceneID:com.levanta.lidar-default  persistentID: 55DBB43C-D035-403F-B741-D30021CEF6A2
+2026-12-26 23:10:35.528 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-26 23:10:35.528 Df Levanta[22826:10034] [com.apple.KeyboardArbiter:Client] Send setDeactivating: N (-DeactivationReason:SuspendedEventsOnly)
+2026-12-26 23:10:35.529 Df Levanta[22826:10034] [com.apple.UIKit:Application] Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-26 23:10:35.554 A  Levanta[22826:10034] (TCC) TCCAccessRequest() IPC
+2026-12-26 23:10:35.897 Df Levanta[22826:10034] [com.apple.KeyboardArbiter:Client] startConnection
+2026-12-26 23:10:35.897 Df Levanta[22826:10034] [com.apple.xpc:connection] [0x10be11c40] activating connection: mach=true listener=false peer=false name=com.apple.UIKit.KeyboardManagement.hosted
+2026-12-26 23:10:35.943 Df Levanta[22826:10034] [com.apple.KeyboardArbiter:Client] handleKeyboardChange: set currentKeyboard:N (wasKeyboard:N)
+2026-12-26 23:10:35.948 Df Levanta[22826:10034] [com.apple.UIKit:KeyboardArbiterClientLog] isWritingToolsHandlingKeyboardTracking:Y (WT ready:Y, Arbiter ready:Y)
+2026-12-26 23:10:35.985 Df Levanta[22826:10034] [com.apple.network:activity] <nw_activity 50:1 [6F2ED2DA-BE08-4273-AEA6-DD51FF02FA97] (global parent) (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 5319ms
+2026-12-26 23:10:35.986 Df Levanta[22826:10034] [com.apple.network:activity] <nw_activity 50:2 [498E27E5-8E7F-4948-A6C0-D803BB0B661B] (reporting strategy default) complete (reason success)> complete with reason 2 (success), duration 5320ms
+2026-12-26 23:10:35.986 Df Levanta[22826:10034] [com.apple.network:activity] Unsetting the global parent activity <nw_activity 50:1 [6F2ED2DA-BE08-4273-AEA6-DD51FF02FA97] (global parent) (reporting strategy default) complete (reason success)>
+2026-12-26 23:10:35.986 Df Levanta[22826:10034] [com.apple.network:activity] Unset the global parent activity
+2026-12-26 23:10:43.779 Df Levanta[22826:10034] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 1, category name = (null)
+2026-12-26 23:10:43.781 Df Levanta[22826:10034] [com.apple.Accessibility:AXSupportCommon] Read CategoryName: per-app = 0, category name = UICTContentSizeCategoryL
+2026-12-26 23:10:43.782 Df Levanta[22826:10034] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x10bf05780> (55DBB43C-D035-403F-B741-D30021CEF6A2)
