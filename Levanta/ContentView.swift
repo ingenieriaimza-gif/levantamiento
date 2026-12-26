@@ -193,6 +193,15 @@ struct ContentView: View {
             .accessibilityLabel(engine.colorMode == .coverage ? "Ver color real" : "Ver cobertura")
 
             Button {
+                engine.liveBackground = engine.liveBackground.next
+            } label: {
+                Image(systemName: engine.liveBackground.symbol)
+                    .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel("Fondo de la cámara: \(engine.liveBackground.title)")
+
+            Button {
                 engine.showCloud.toggle()
             } label: {
                 Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
@@ -219,6 +228,12 @@ struct ContentView: View {
         VStack(spacing: 14) {
             if !engine.isScanning {
                 ProcessModePicker(engine: engine, locked: modeLocked)
+            } else {
+                // el modo se elige antes de empezar y queda fijo mientras escaneas: aquí se ve cuál es
+                Label(phoneMode ? "Se procesa en el iPhone" : "Se procesa en la PC",
+                      systemImage: phoneMode ? "iphone" : "desktopcomputer")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -394,8 +409,28 @@ struct ScansView: View {
     @State private var toDelete: URL?
     @State private var confirmAll = false
     @State private var error: String?
+    @State private var viewing: ViewerItem?
     @Environment(\.dismiss) private var dismiss
     private let refresh = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
+
+    /// Modelo que se abre en el visor 3D de la app.
+    private struct ViewerItem: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
+    /// El STL que se puede ver en 3D: el propio archivo, o el que acompaña a un STEP (mismo nombre).
+    private func stlToView(_ url: URL) -> URL? {
+        switch url.pathExtension.lowercased() {
+        case "stl":
+            return url
+        case "step":
+            let stl = url.deletingPathExtension().appendingPathExtension("stl")
+            return FileManager.default.fileExists(atPath: stl.path) ? stl : nil
+        default:
+            return nil
+        }
+    }
 
     init(link: PCLink, onOpen: @escaping (PCLink.PCModel) -> Void = { _ in },
          onStep: @escaping (URL, StepDetail) -> Void = { _, _ in }) {
@@ -444,6 +479,16 @@ struct ScansView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Crear modelo STEP y STL")
             } else {
+                if let stl = stlToView(url) {
+                    Button {
+                        viewing = ViewerItem(url: stl)
+                    } label: {
+                        Image(systemName: "view.3d")
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Ver en 3D")
+                }
                 if url.pathExtension.lowercased() == "step" {
                     Button {
                         if !OpenInApp.shared.open(url) {
@@ -586,6 +631,9 @@ struct ScansView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Cerrar") { dismiss() }
                 }
+            }
+            .sheet(item: $viewing) { item in
+                StlViewerSheet(url: item.url)
             }
             .confirmationDialog("¿Borrar este escaneo del iPhone?",
                                 isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
@@ -779,10 +827,16 @@ struct LiveViewSection: View {
                 }
             }
             .pickerStyle(.segmented)
+            Picker("Fondo", selection: $engine.liveBackground) {
+                ForEach(ScanEngine.LiveBackground.allCases) { b in
+                    Text(b.title).tag(b)
+                }
+            }
+            .pickerStyle(.segmented)
         } header: {
             Text("Vista en vivo")
         } footer: {
-            Text("Color real pinta cada punto con el color de la escena. Qué falta usa rojo, amarillo y verde para guiarte (también se cambia con el botón de arriba a la derecha). Finos se parece a la nube de Revisar 3D; Gruesos pinta una capa continua.")
+            Text("Color real pinta cada punto con el color de la escena. Qué falta usa rojo, amarillo y verde para guiarte (también se cambia con el botón de la paleta, arriba a la derecha). Puntos: Finos y Normales dibujan puntitos de tamaño fijo, como la nube de puntos de la PC (Finos es el más fino); Gruesos pinta una capa continua. Fondo: Atenuado oscurece la imagen de la cámara para que los puntos de color se distingan (con una pared clara de fondo se confunden); Negro la tapa y deja solo la nube; Normal la deja como está. Se cambia también con el botón del sol/luna, arriba.")
         }
     }
 }

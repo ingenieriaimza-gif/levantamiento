@@ -24,9 +24,18 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             UserDefaults.standard.set(colorMode.rawValue, forKey: "modoColor")
         }
     }
-    /// Qué tan finos se dibujan esos puntos (por defecto, finos como en Revisar 3D).
-    @Published var pointStyle: LivePointStyle = LivePointStyle(rawValue: UserDefaults.standard.string(forKey: "estiloPuntos") ?? "") ?? .fine {
-        didSet { UserDefaults.standard.set(pointStyle.rawValue, forKey: "estiloPuntos") }
+    /// Qué tan finos se dibujan esos puntos (por defecto, puntitos finos como los de la nube de la PC).
+    /// (La clave es nueva a propósito: "Finos" ahora es mucho más fino y así todos empiezan con él.)
+    @Published var pointStyle: LivePointStyle = LivePointStyle(rawValue: UserDefaults.standard.string(forKey: "estiloPuntosV2") ?? "") ?? .fine {
+        didSet { UserDefaults.standard.set(pointStyle.rawValue, forKey: "estiloPuntosV2") }
+    }
+    /// Qué tanto se oscurece la imagen de la cámara detrás de los puntos (por defecto atenuada: con el color real los puntos
+    /// son del mismo color que la cámara y, sobre una pared clara, se confunden con ella).
+    @Published var liveBackground: LiveBackground = LiveBackground(rawValue: UserDefaults.standard.string(forKey: "fondoVivo") ?? "") ?? .dim {
+        didSet {
+            UserDefaults.standard.set(liveBackground.rawValue, forKey: "fondoVivo")
+            applyBackground()
+        }
     }
     /// Distancia (m) a lo que apunta el centro de la pantalla; nil si no hay lectura.
     @Published var centerDistance: Float?
@@ -35,6 +44,47 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         case coverage = "Cobertura"
         case real = "Color real"
         var id: String { rawValue }
+    }
+
+    /// Fondo de la vista en vivo: la imagen de la cámara normal, atenuada o tapada del todo (solo la nube).
+    enum LiveBackground: String, CaseIterable, Identifiable {
+        case normal
+        case dim
+        case black
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .normal: return "Normal"
+            case .dim: return "Atenuado"
+            case .black: return "Negro"
+            }
+        }
+
+        /// Opacidad de la capa negra sobre la cámara (0 = nada, 1 = negro total).
+        var shade: CGFloat {
+            switch self {
+            case .normal: return 0
+            case .dim: return 0.55
+            case .black: return 1
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .normal: return "sun.max.fill"
+            case .dim: return "circle.lefthalf.filled"
+            case .black: return "moon.fill"
+            }
+        }
+
+        var next: LiveBackground {
+            switch self {
+            case .normal: return .dim
+            case .dim: return .black
+            case .black: return .normal
+            }
+        }
     }
 
     /// Resumen de la nube para la revisión 3D.
@@ -117,6 +167,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     private var lastCamPos = SIMD3<Float>(0, 0, 0)
 
     let pointsNode = SCNNode()
+    /// Capa negra pegada a la cámara que atenúa (o tapa) la imagen de fondo; los puntos se dibujan después y no se oscurecen.
+    private let shadeNode = SCNNode()
     let occluder = Occluder()
     private(set) var sceneView: ARSCNView?
 
@@ -246,6 +298,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         sceneView = view
         startSession(reset: true)
         startPreviewTimer()
+        applyBackground()
         link.setEnabled(true)          // siempre busca la PC
         return view
     }
@@ -326,7 +379,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                 // el modo se decide al empezar un escaneo nuevo y se conserva hasta borrarlo
                 self.activePhoneMode = phone
                 self.lightMode = pcMode
-                self.activeVoxel = pcMode ? 0.02 : voxel
+                self.activeVoxel = pcMode ? 0.01 : voxel          // solo captura: mapa de 1 cm (fino y ligero)
                 DispatchQueue.main.async { self.pcCapture = pcMode }
             }
             self.activeMaxDepth = depth
@@ -941,8 +994,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         st.depths.reserveCapacity(1600)
         var sampleTick = 0
         let light = lightMode
-        let step = light ? 4 : pixelStep            // solo captura: 1 de cada 16 lecturas basta para el mapa grueso
-        let tickMask = light ? 1 : 31               // misma cantidad de muestras de distancia para la guía
+        // solo captura: mapa de 1 cm con 1 de cada 4 lecturas (celda al doble y paso al doble: cada celda recibe las
+        // mismas lecturas por cuadro que una de 5 mm con todas, así la cobertura se mide igual)
+        let step = light ? 2 : pixelStep
+        let tickMask = light ? 7 : 31               // misma cantidad de muestras de distancia para la guía
 
         for v in stride(from: 0, to: dh, by: step) {
             let dPtr = dBase.advanced(by: v * dRow).assumingMemoryBound(to: Float32.self)
@@ -1222,6 +1277,37 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
+    /// Pone, quita o ajusta la capa negra que atenúa la imagen de la cámara. Se llama en el hilo principal.
+    private func applyBackground() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.applyBackground() }
+            return
+        }
+        guard let cam = sceneView?.pointOfView else { return }       // todavía no hay cámara: se reintenta con la siguiente vista previa
+        if shadeNode.geometry == nil {
+            let plane = SCNPlane(width: 6, height: 6)
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = UIColor.black
+            m.isDoubleSided = true
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.readsFromDepthBuffer = false
+            plane.materials = [m]
+            shadeNode.geometry = plane
+            shadeNode.renderingOrder = -100          // antes que todo lo demás: solo oscurece la imagen de la cámara
+            shadeNode.castsShadow = false
+            shadeNode.position = SCNVector3(0, 0, -0.25)
+        }
+        if shadeNode.parent !== cam {
+            shadeNode.removeFromParentNode()
+            cam.addChildNode(shadeNode)
+        }
+        let shade = liveBackground.shade
+        shadeNode.isHidden = shade <= 0
+        shadeNode.geometry?.firstMaterial?.transparency = shade
+    }
+
     private func refreshPreview() {
         guard !previewBusy else { return }
         previewBusy = true
@@ -1231,14 +1317,13 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         queue.async {
             let minObs = self.activeMinObs
             let total = self.counts.reduce(0) { $0 + ($1 >= minObs ? 1 : 0) } + self.archivedPoints
-            // solo captura: los puntos del mapa grueso se dibujan más grandes para que se vea por dónde ya pasaste
-            let light = self.lightMode
             let geometry = show ? self.buildGeometry(mode: mode, maxPoints: 900_000,
-                                                     pointSize: 3, maxRadius: light ? 9 : 3, overlay: true,
+                                                     pointSize: 3, maxRadius: 3, overlay: true,
                                                      style: style) : nil
             DispatchQueue.main.async {
                 self.pointCount = total
                 self.pointsNode.geometry = geometry
+                self.applyBackground()          // (la cámara de la vista AR existe solo después del primer cuadro)
                 self.previewBusy = false
             }
         }
@@ -1376,13 +1461,40 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     }
 
 
+    /// sRGB → lineal (1024 pasos).
+    private static let srgbToLinear: [Float] = (0...1023).map { i in
+        let s = Double(i) / 1023
+        return Float(s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4))
+    }
+
+    /// SceneKit toma el color por vértice como si ya fuera lineal (a un UIColor sí le aplica la conversión desde sRGB),
+    /// y sin convertirlo todo sale aclarado hacia blanco: el tubo rojo sale rosa, el amarillo casi blanco, y los colores
+    /// de cobertura no coinciden con los de la leyenda. Esta conversión hace que se vea el color que se quiso.
+    private static func linearColor(_ c: SIMD3<Float>) -> SIMD3<Float> {
+        func lin(_ x: Float) -> Float { Self.srgbToLinear[Int(min(1, max(0, x)) * 1023 + 0.5)] }
+        return SIMD3<Float>(lin(c.x), lin(c.y), lin(c.z))
+    }
+
+    /// Color con que se dibuja un punto de «color real» sobre la cámara: el color de la escena ya convertido, con un poco
+    /// más de saturación (así se distingue de la imagen de fondo) y el negro un poco levantado para que lo oscuro no
+    /// desaparezca. Solo afecta lo que se dibuja, no lo que se guarda.
+    private static func liveColor(_ c: SIMD3<Float>) -> SIMD3<Float> {
+        let l = 0.299 * c.x + 0.587 * c.y + 0.114 * c.z
+        func lin(_ x: Float) -> Float {
+            let v = Self.srgbToLinear[Int(min(1, max(0, x)) * 1023 + 0.5)]
+            return 0.04 + 0.96 * v
+        }
+        return SIMD3<Float>(lin(l + (c.x - l) * 1.25), lin(l + (c.y - l) * 1.25), lin(l + (c.z - l) * 1.25))
+    }
+
     /// Construye la geometría de puntos. En modo cobertura se incluyen también los puntos
     /// de una sola lectura (en rojo) para que se vea el ruido y lo que falta reforzar.
     ///
-    /// overlay = vista sobre la cámara: cada punto mide lo mismo que su celda (5 mm, 2 cm, 2 mm), así que de cerca
-    /// los puntos se tocan y forman una capa pintada continua sobre la superficie, y de lejos se ven chicos.
-    /// En cobertura lo que ya quedó bien (verde) se pinta tenue, para que la vista se vaya limpiando conforme
-    /// avanzas, y lo que falta (amarillo/rojo) se pinta fuerte: el ojo se va solo a donde hay que repasar.
+    /// overlay = vista sobre la cámara. "Finos" y "Normales": puntitos de tamaño fijo en pantalla (como la nube de la PC).
+    /// "Gruesos": cada punto mide lo mismo que su celda (5 mm, 1–2 cm, 2 mm), así que de cerca se tocan y forman una
+    /// capa pintada continua sobre la superficie, y de lejos se ven chicos.
+    /// En cobertura lo que ya quedó bien (verde) se pinta más chico y tenue, para que la vista se vaya limpiando conforme
+    /// avanzas, y lo que falta (amarillo/rojo) más grande y fuerte: el ojo se va solo a donde hay que repasar.
     private func buildGeometry(mode: ColorMode, maxPoints: Int,
                                pointSize: CGFloat, maxRadius: CGFloat, overlay: Bool = false,
                                style: LivePointStyle = .big) -> SCNGeometry? {
@@ -1463,6 +1575,14 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             add(p, c, 2)
         }
         guard !verts.isEmpty else { return nil }
+        if overlay {
+            // SceneKit toma estos colores como lineales: se convierten para que se vean como en la leyenda / la escena
+            if coverage {
+                for k in cols.indices { cols[k] = Self.linearColor(cols[k]) }
+            } else {
+                for k in cols.indices { cols[k] = Self.liveColor(cols[k]) }
+            }
+        }
 
         let vStride = MemoryLayout<SIMD3<Float>>.stride   // 16 bytes (incluye relleno)
         let vData = verts.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -1480,9 +1600,16 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         for g in 0..<groups.count where !groups[g].isEmpty {
             let element = SCNGeometryElement(indices: groups[g], primitiveType: .point)
             if overlay {
-                element.pointSize = layerSize[g / 2] * style.sizeScale
-                element.minimumPointScreenSpaceRadius = style.minRadius
-                element.maximumPointScreenSpaceRadius = style.maxRadius(light: lightMode)
+                if let r = style.fixedRadius(coverage: coverage, strong: g % 2 == 0) {
+                    // puntito de tamaño fijo en pantalla: el tamaño real es casi nada y el radio mínimo = máximo lo manda
+                    element.pointSize = 0.0002
+                    element.minimumPointScreenSpaceRadius = r
+                    element.maximumPointScreenSpaceRadius = r
+                } else {
+                    element.pointSize = layerSize[g / 2] * style.sizeScale
+                    element.minimumPointScreenSpaceRadius = style.minRadius
+                    element.maximumPointScreenSpaceRadius = style.maxRadius
+                }
             } else {
                 element.pointSize = pointSize
                 element.minimumPointScreenSpaceRadius = 1

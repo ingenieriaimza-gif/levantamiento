@@ -19,9 +19,11 @@ struct ProcessModePicker: View {
             }
             .pickerStyle(.segmented)
             .disabled(locked)
-            Text(engine.processMode == .pc
-                 ? "La PC arma el modelo con fotos, Navisworks y SolidWorks."
-                 : "El iPhone arma un modelo STEP (y STL para SolidWorks) y lo compartes por WhatsApp. Ideal para zonas pequeñas.")
+            Text(locked
+                 ? "El modo queda fijo en cuanto hay un escaneo. Para cambiarlo, borra primero el escaneo actual (papelera)."
+                 : (engine.processMode == .pc
+                    ? "La PC arma el modelo con fotos, Navisworks y SolidWorks."
+                    : "El iPhone arma un modelo STEP (y STL para SolidWorks) y lo compartes por WhatsApp. Ideal para zonas pequeñas."))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -209,7 +211,7 @@ struct PhoneModelSheet: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text("«Abrir el STEP en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings. En «Compartir» elige WhatsApp. Los archivos también quedan en la app Archivos › Levanta › Escaneos.")
+                        Text("«Abrir el STEP en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings (si abre pero no dibuja el modelo, usa la vista de arriba o el botón «Ver en 3D» de Mis escaneos). En «Compartir» elige WhatsApp. Los archivos también quedan en la app Archivos › Levanta › Escaneos.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -309,6 +311,78 @@ enum MeshGeometry {
         material.isDoubleSided = true
         geometry.materials = [material]
         return geometry
+    }
+}
+
+/// Visor 3D de un modelo guardado (el STL que acompaña a cada STEP): se gira con un dedo y se acerca con dos.
+/// Sirve cuando eDrawings u otra app abre el archivo pero no lo dibuja.
+struct StlViewerSheet: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var mesh: TriMesh?
+    @State private var failed = false
+
+    private var info: String {
+        guard let mesh, let b = mesh.bounds else { return "" }
+        let d = (b.hi - b.lo) * 1000
+        let faces = mesh.triangleCount
+        let facesText = faces >= 1000 ? String(format: "%.0f mil caras", Double(faces) / 1000) : "\(faces) caras"
+        return String(format: "%@ · %.0f × %.0f × %.0f mm", facesText, d.x, d.y, d.z)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(white: 0.1).ignoresSafeArea()
+                if let mesh {
+                    MeshPreview(mesh: mesh)
+                        .ignoresSafeArea(edges: .bottom)
+                } else if failed {
+                    VStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                        Text("No se pudo abrir el modelo.")
+                            .font(.headline)
+                        Text("El archivo STL puede estar incompleto. Vuelve a crear el modelo desde las vistas.")
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 32)
+                    }
+                    .foregroundStyle(.white)
+                } else {
+                    ProgressView("Abriendo el modelo…")
+                        .tint(.white)
+                        .foregroundStyle(.white)
+                }
+            }
+            .navigationTitle(url.deletingPathExtension().lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Cerrar") { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if mesh != nil {
+                    Text(info + "\nGíralo con un dedo · acerca con dos dedos")
+                        .font(.caption.monospaced())
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(.black.opacity(0.45))
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .task {
+            let file = url
+            let loaded: TriMesh? = await Task.detached(priority: .userInitiated) {
+                try? StlReader.read(url: file)
+            }.value
+            if let loaded { mesh = loaded } else { failed = true }
+        }
     }
 }
 

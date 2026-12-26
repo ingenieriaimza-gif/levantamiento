@@ -219,6 +219,58 @@ func validateStep(_ url: URL) -> [String] {
 /// Revisa el STL escrito como lo haría un programa de CAD o de mallas: tamaño exacto (84 + 50 bytes por triángulo),
 /// encabezado que no parezca STL de texto, números finitos, triángulos sin degenerar, normales acordes con el giro de
 /// los vértices y caras vecinas con el mismo sentido (la misma comprobación que el STEP).
+/// El visor 3D de la app abre el STL con `StlReader`: tiene que devolver la misma malla (en metros) y rechazar
+/// archivos que no sean un STL binario completo.
+func checkStlReader(_ url: URL, faces: Int, original: TriMesh, label: String) {
+    do {
+        let back = try StlReader.read(url: url)
+        if back.triangleCount != faces {
+            fail("\(label): el lector de la app leyó \(back.triangleCount) triángulos y el STL tiene \(faces)")
+        }
+        // cada vértice del STL se repite en varios triángulos: al unirlos quedan entre 1/3 y 3 vértices por cara
+        if back.vertices.count > 3 * back.triangleCount || back.vertices.count < back.triangleCount / 3 {
+            fail("\(label): el lector unió mal los vértices (\(back.vertices.count) para \(back.triangleCount) triángulos)")
+        }
+        var repeated = 0
+        var outOfRange = 0
+        for t in 0..<back.triangleCount {
+            let a = back.triangles[3 * t], b = back.triangles[3 * t + 1], c = back.triangles[3 * t + 2]
+            if a == b || b == c || a == c { repeated += 1 }
+            let n = Int32(back.vertices.count)
+            if a < 0 || b < 0 || c < 0 || a >= n || b >= n || c >= n { outOfRange += 1 }
+        }
+        if repeated > 0 { fail("\(label): el lector devolvió \(repeated) triángulos con vértices repetidos") }
+        if outOfRange > 0 { fail("\(label): el lector devolvió \(outOfRange) triángulos con índices fuera de rango") }
+        if let b0 = original.bounds, let b1 = back.bounds {
+            let tol: Float = 1e-4          // 0.1 mm
+            let inside = b1.lo.x >= b0.lo.x - tol && b1.lo.y >= b0.lo.y - tol && b1.lo.z >= b0.lo.z - tol
+                      && b1.hi.x <= b0.hi.x + tol && b1.hi.y <= b0.hi.y + tol && b1.hi.z <= b0.hi.z + tol
+            if !inside { fail("\(label): la caja del STL leído no cabe en la de la malla original") }
+            let d0 = b0.hi - b0.lo, d1 = b1.hi - b1.lo
+            print(String(format: "lectura del STL en la app: %d vértices, %d triángulos, caja %.0f × %.0f × %.0f mm (original %.0f × %.0f × %.0f mm)",
+                         back.vertices.count, back.triangleCount, d1.x * 1000, d1.y * 1000, d1.z * 1000,
+                         d0.x * 1000, d0.y * 1000, d0.z * 1000))
+        }
+    } catch {
+        fail("\(label): el lector de la app no pudo leer el STL: \(error)")
+    }
+    // un archivo cortado o que no es STL no debe abrirse (sin cerrar la app)
+    if let full = try? Data(contentsOf: url) {
+        let tmp = url.deletingLastPathComponent().appendingPathComponent("prueba_lector_roto.stl")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let cases: [(String, Data)] = [
+            ("cortado (faltan 10 bytes)", full.prefix(full.count - 10)),
+            ("solo el encabezado", full.prefix(84)),
+            ("vacío", Data()),
+            ("texto", Data("solid prueba\nendsolid prueba\n".utf8)),
+        ]
+        for (name, bytes) in cases {
+            try? Data(bytes).write(to: tmp)
+            if (try? StlReader.read(url: tmp)) != nil { fail("\(label): el lector aceptó un STL \(name)") }
+        }
+    }
+}
+
 func validateStl(_ url: URL, expectedFaces: Int) -> [String] {
     guard let data = try? Data(contentsOf: url) else { return ["no se pudo leer el STL"] }
     var problems: [String] = []
@@ -355,6 +407,7 @@ do {
                     fail("objetivo \(target): el STL pesa \(stlSize) bytes y con \(r.faces) caras tendría que pesar \(84 + 50 * r.faces)")
                 }
                 for problem in validateStl(stlURL, expectedFaces: r.faces) { fail("objetivo \(target): STL con problemas: \(problem)") }
+                checkStlReader(stlURL, faces: r.faces, original: r.mesh, label: "objetivo \(target)")
             }
         }
     } catch {

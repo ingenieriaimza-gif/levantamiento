@@ -3,7 +3,7 @@
 App propia que usa directamente el sensor LiDAR del iPhone (ARKit) para crear nubes de puntos
 con color, en metros reales, y guardarlas como PLY.
 
-## Qué hace la versión 0.9
+## Qué hace la versión 0.9 (0.9.2)
 
 - **Dónde se procesa el escaneo**: antes de empezar, abajo hay un selector «Procesar en la PC | Procesar en el iPhone».
   - **En la PC** (por defecto): igual que siempre; el iPhone manda los cuadros a la PC y ella arma el modelo.
@@ -24,12 +24,26 @@ con color, en metros reales, y guardarlas como PLY.
   coser (con 48 mil caras se tarda minutos). Para SolidWorks usa el STL (siguiente punto) o el nivel Ligero.
 - **STL para SolidWorks** (0.9.1): cada modelo se guarda también como STL binario, en mm, con los mismos ejes y
   exactamente las mismas caras que el STEP (84 + 50 bytes por triángulo). SolidWorks lo abre como malla en
-  segundos: *Archivo › Abrir › tipo STL › Opciones › importar como malla*, en milímetros. Para verlo en el
-  iPhone usa el STEP en eDrawings (el STL no aparece en la lista oficial de formatos de eDrawings para iOS).
-- **Vista en vivo más fina**: los puntos mientras escaneas ahora son pequeños y con el **color real** de la
-  cámara (como en *Revisar 3D*). En el icono de la PC (arriba) → «Vista en vivo» se elige el color (real o
-  «qué falta») y el tamaño de los puntos (finos, normales, gruesos). El botón del sello de la barra superior
-  alterna el color.
+  segundos: *Archivo › Abrir › tipo STL › Opciones › importar como malla*, en milímetros.
+- **Ver el modelo en el iPhone** (0.9.2): en *Mis escaneos*, los STL (y los STEP que tienen su STL al lado) tienen el botón
+  «Ver en 3D», un visor dentro de la app (un dedo gira, dos dedos acercan) que no depende de otra aplicación. Se agregó
+  porque eDrawings para iOS puede abrir un STEP de caras planas sin dibujar nada (no se puede probar desde aquí; su lista
+  oficial de formatos incluye STEP pero no STL). `StlReader` (en `StlExport.swift`) lee el STL de la app y la prueba de
+  GitHub comprueba que devuelve la misma malla y que rechaza archivos cortados.
+- **Vista en vivo más fina** (0.9.2): los puntos mientras escaneas son **puntitos de tamaño fijo** (radio ~1 px, como en el
+  visor de nube de puntos de la PC), con el **color real** de la cámara. En el icono de la PC (arriba) → «Vista en vivo» se
+  elige el color (real o «qué falta»), el tamaño de los puntos (finos, normales, gruesos = la capa pintada de antes) y el
+  fondo. Detalles:
+  - SceneKit toma el color por vértice como lineal, no sRGB: sin convertirlo todo salía aclarado hacia blanco (los
+    puntos se veían blancos y los de cobertura no coincidían con la leyenda). Ahora se convierte (y en color real se
+    refuerza un poco la saturación).
+  - **Fondo**: la imagen de la cámara se atenúa (por defecto) o se oculta para que los puntos de color se distingan
+    de la pared (si no, el punto es del mismo color que la imagen de atrás). Botón del sol/luna en la barra superior.
+  - **Con la PC** el mapa del iPhone ahora es de **1 cm** (antes 2 cm) leyendo 1 de cada 4 píxeles de profundidad: cada
+    celda recibe las mismas lecturas por cuadro que una de 5 mm con todos los píxeles, así que la cobertura y el
+    avance de las piezas se miden igual. El botón del sello de la barra superior alterna el color.
+  - Durante el escaneo se ve en la parte de abajo si se procesa en el iPhone o en la PC (el selector solo está antes de
+    empezar y queda fijo mientras haya un escaneo; para cambiarlo hay que borrar el escaneo actual).
 - Código del modelado: `Levanta/ModelPipeline.swift` (lectura de cuadros, TSDF, malla, simplificación, STEP).
   Prueba en una Mac con un escaneo sintético: `pruebas_ios/` (la corre GitHub en cada rama que no sea `main`).
 
