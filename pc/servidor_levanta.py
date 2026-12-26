@@ -112,9 +112,13 @@ class Session:
         self.trunc_mult = 4.0
         self.refiner = refiner          # IA en vivo (opcional)
         self.ia_fallos = 0
+        self.fallos_vivo = 0            # cuadros que no entraron a la vista previa (siguen guardados en disco)
 
     def add_frame(self, h, jpeg, depth, conf):
         i = int(h["i"])
+        # primero se revisa el encabezado: un cuadro con datos incompletos se rechaza antes de escribir nada
+        dw, dh = int(h["dw"]), int(h["dh"])
+        dims = {"imageWidth": int(h["w"]), "imageHeight": int(h["h"]), "depthWidth": dw, "depthHeight": dh}
         name = f"{i:06d}"
         fdir = os.path.join(self.dir, "frames")
         if len(jpeg):
@@ -130,9 +134,13 @@ class Session:
         self.jsonl.flush()
         self.frames += 1
         self.keyframes += int(line["kf"])
-        dw, dh = int(h["dw"]), int(h["dh"])
-        self.dims = {"imageWidth": int(h["w"]), "imageHeight": int(h["h"]), "depthWidth": dw, "depthHeight": dh}
-        self._integrate(h, jpeg, depth, conf, dw, dh)
+        self.dims = dims
+        try:
+            self._integrate(h, jpeg, depth, conf, dw, dh)
+        except Exception as e:      # noqa: BLE001 — la vista previa es un extra: el cuadro ya quedó guardado en disco
+            self.fallos_vivo += 1
+            if self.fallos_vivo <= 3:
+                print(f"Vista previa en vivo: el cuadro {i} no se integró ({str(e).splitlines()[0][:150]})", flush=True)
 
     def add_photo(self, h, jpeg):
         """Foto de máxima resolución (12 MP) con su propia posición: solo sirve para la textura."""
@@ -154,6 +162,8 @@ class Session:
         d = np.frombuffer(depth, dtype="<u2").reshape(dh, dw).copy()
         c = np.frombuffer(conf, dtype=np.uint8).reshape(dh, dw)
         d[c < 1] = 0
+        if not ((d > 0) & (d < self.dmax * 1000.0)).any() and self.refiner is None:
+            return          # sin ninguna lectura útil (todo en 0 o más lejos que dmax): no aporta a la vista previa
         ow, oh = dw, dh
         img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR) if len(jpeg) else None
         if img is not None and self.refiner is not None and self.ia_fallos < 5:
@@ -180,9 +190,16 @@ class Session:
         Kt, Et = o3c.Tensor(K), o3c.Tensor(np.linalg.inv(T))
         dimg = o3d.t.geometry.Image(o3c.Tensor(np.ascontiguousarray(d)))
         cimg = o3d.t.geometry.Image(o3c.Tensor(np.ascontiguousarray(col)))
-        coords = self.vbg.compute_unique_block_coordinates(dimg, Kt, Et, 1000.0, self.dmax,
-                                                           trunc_voxel_multiplier=self.trunc_mult)
-        self.vbg.integrate(coords, dimg, cimg, Kt, Et, 1000.0, self.dmax, trunc_voxel_multiplier=self.trunc_mult)
+        try:
+            coords = self.vbg.compute_unique_block_coordinates(dimg, Kt, Et, 1000.0, self.dmax,
+                                                               trunc_voxel_multiplier=self.trunc_mult)
+            if not coords.shape[0]:
+                return
+            self.vbg.integrate(coords, dimg, cimg, Kt, Et, 1000.0, self.dmax, trunc_voxel_multiplier=self.trunc_mult)
+        except RuntimeError as e:
+            if "No block is touched" in str(e):
+                return          # (con la IA la profundidad cambia: aquí se descubre si quedó sin lecturas útiles)
+            raise
         self.dirty = True
 
     def preview_mesh(self, max_triangles=220_000):
@@ -240,6 +257,8 @@ class Server:
         self._bytes_cuadros = 0
         self._n_cuadros = 0
         self._t_primero = None
+        self._errores_msg = 0
+        self._tareas = set()
         self.revisar_disco(forzar=True)
 
     # Sin tope de cuadros: el límite es el espacio libre del disco. Se dejan 3 GB para crear los modelos.
@@ -264,6 +283,26 @@ class Server:
         self.status["disco_lleno"] = lleno
         self.disco_lleno = lleno
         return not lleno
+
+    def lanzar(self, coro):
+        """Lanza una tarea en segundo plano guardando su referencia (el bucle solo guarda referencias débiles: una
+        tarea sin dueño puede desaparecer a mitad de camino) y mostrando el error si falla en vez de perderlo."""
+        t = asyncio.get_running_loop().create_task(coro)
+        self._tareas.add(t)
+
+        def fin(tarea):
+            self._tareas.discard(tarea)
+            if not tarea.cancelled() and tarea.exception() is not None:
+                print("Error en una tarea en segundo plano:", repr(tarea.exception()), flush=True)
+        t.add_done_callback(fin)
+        return t
+
+    async def mensaje_fallido(self, e):
+        """Un mensaje del iPhone que no se pudo atender se omite sin cortar la conexión; se avisa las primeras veces."""
+        self._errores_msg += 1
+        if self._errores_msg <= 5:
+            motivo = (str(e).splitlines() or [""])[0][:150] or type(e).__name__
+            await self.send_status(f"Se omitió un mensaje del iPhone que no se pudo atender: {motivo}")
 
     async def broadcast(self, data, phone=True):
         targets = list(self.viewers) + ([self.phone] if phone and self.phone is not None else [])
@@ -293,93 +332,96 @@ class Server:
             async for msg in ws:
                 if msg.type != WSMsgType.BINARY:
                     continue
-                kind, h, data = unpack(msg.data)
-                if kind == MSG_START:
-                    if self.session is None:
-                        name = h.get("nombre") or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-                        refiner = await self.live_refiner()
-                        self.session = Session(self.root, name,
-                                               {"device": h.get("dispositivo", "iPhone"),
-                                                "system": h.get("sistema", "")}, refiner=refiner)
-                        self.status.update(cuadros=0, clave=0)
-                        self._n_cuadros, self._bytes_cuadros, self._t_primero = 0, 0, None
-                        self.revisar_disco(forzar=True)
-                        if getattr(self, "zones", None):      # piezas marcadas antes de empezar a grabar
+                try:
+                    kind, h, data = unpack(msg.data)
+                    if kind == MSG_START:
+                        if self.session is None:
+                            name = h.get("nombre") or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                            refiner = await self.live_refiner()
+                            self.session = Session(self.root, name,
+                                                   {"device": h.get("dispositivo", "iPhone"),
+                                                    "system": h.get("sistema", "")}, refiner=refiner)
+                            self.status.update(cuadros=0, clave=0)
+                            self._n_cuadros, self._bytes_cuadros, self._t_primero = 0, 0, None
+                            self.revisar_disco(forzar=True)
+                            if getattr(self, "zones", None):      # piezas marcadas antes de empezar a grabar
+                                with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
+                                    json.dump({"zonas": self.zones}, f)
+                            await self.send_status(f"Escaneo iniciado: {name}")
+                        else:
+                            await self.send_status("Escaneo reanudado")
+                    elif kind == MSG_FRAME and self.session is not None:
+                        nj, nd, nc = int(h["nj"]), int(h["nd"]), int(h["nc"])
+                        jpeg = bytes(data[:nj])
+                        depth = bytes(data[nj:nj + nd])
+                        conf = bytes(data[nj + nd:nj + nd + nc])
+                        self._n_cuadros += 1
+                        self._bytes_cuadros += nj + nd + nc
+                        if self._t_primero is None:
+                            self._t_primero = time.time()
+                        antes = self.disco_lleno
+                        if not self.revisar_disco():
+                            if not antes:
+                                await self.send_status("Disco de la PC casi lleno: ya no se guardan cuadros. "
+                                                       "Libera espacio o termina el escaneo.")
+                            continue
+                        if antes:
+                            await self.send_status("Hay espacio de nuevo en la PC: se siguen guardando los cuadros")
+                        await loop.run_in_executor(self.pool, self.session.add_frame, h, jpeg, depth, conf)
+                        self.status["cuadros"] = self.session.frames
+                        self.status["clave"] = self.session.keyframes
+                    elif kind == MSG_PHOTO and self.session is not None:
+                        if not self.disco_lleno:
+                            nj = int(h["nj"])
+                            await loop.run_in_executor(self.pool, self.session.add_photo, h, bytes(data[:nj]))
+                            self._bytes_cuadros += nj
+                            self.status["fotos_hr"] = getattr(self.session, "fotos_hr", 0)
+                    elif kind == MSG_ZONES:
+                        # piezas enfocadas en el iPhone: se reconstruyen a 2 mm al crear el modelo
+                        zonas = [z for z in h.get("zonas", []) if "centro" in z and "medio" in z][:50]
+                        self.zones = zonas
+                        if self.session is not None:
                             with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
-                                json.dump({"zonas": self.zones}, f)
-                        await self.send_status(f"Escaneo iniciado: {name}")
-                    else:
-                        await self.send_status("Escaneo reanudado")
-                elif kind == MSG_FRAME and self.session is not None:
-                    nj, nd, nc = int(h["nj"]), int(h["nd"]), int(h["nc"])
-                    jpeg = bytes(data[:nj])
-                    depth = bytes(data[nj:nj + nd])
-                    conf = bytes(data[nj + nd:nj + nd + nc])
-                    self._n_cuadros += 1
-                    self._bytes_cuadros += nj + nd + nc
-                    if self._t_primero is None:
-                        self._t_primero = time.time()
-                    antes = self.disco_lleno
-                    if not self.revisar_disco():
-                        if not antes:
-                            await self.send_status("Disco de la PC casi lleno: ya no se guardan cuadros. "
-                                                   "Libera espacio o termina el escaneo.")
-                        continue
-                    if antes:
-                        await self.send_status("Hay espacio de nuevo en la PC: se siguen guardando los cuadros")
-                    await loop.run_in_executor(self.pool, self.session.add_frame, h, jpeg, depth, conf)
-                    self.status["cuadros"] = self.session.frames
-                    self.status["clave"] = self.session.keyframes
-                elif kind == MSG_PHOTO and self.session is not None:
-                    if not self.disco_lleno:
-                        nj = int(h["nj"])
-                        await loop.run_in_executor(self.pool, self.session.add_photo, h, bytes(data[:nj]))
-                        self._bytes_cuadros += nj
-                        self.status["fotos_hr"] = getattr(self.session, "fotos_hr", 0)
-                elif kind == MSG_ZONES:
-                    # piezas enfocadas en el iPhone: se reconstruyen a 2 mm al crear el modelo
-                    zonas = [z for z in h.get("zonas", []) if "centro" in z and "medio" in z][:50]
-                    self.zones = zonas
-                    if self.session is not None:
-                        with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
-                            json.dump({"zonas": zonas}, f)
-                    if zonas:
-                        await self.send_status(f"Piezas enfocadas: {', '.join(z.get('nombre', '') for z in zonas)}")
-                elif kind == MSG_MEASURES:
-                    meds = [dict(m, origen="iphone") for m in h.get("medidas", [])][:500]
-                    carpeta = h.get("carpeta")
-                    if carpeta:
-                        # medidas hechas en Revisar 3D sobre un modelo terminado: se guardan con ese escaneo
-                        root = os.path.realpath(self.root)
-                        d = os.path.realpath(os.path.join(root, str(carpeta)))
-                        if d.startswith(root + os.sep) and os.path.isdir(d):
-                            with open(os.path.join(d, "medidas_iphone.json"), "w", encoding="utf-8") as f:
+                                json.dump({"zonas": zonas}, f)
+                        if zonas:
+                            await self.send_status(f"Piezas enfocadas: {', '.join(z.get('nombre', '') for z in zonas)}")
+                    elif kind == MSG_MEASURES:
+                        meds = [dict(m, origen="iphone") for m in h.get("medidas", [])][:500]
+                        carpeta = h.get("carpeta")
+                        if carpeta:
+                            # medidas hechas en Revisar 3D sobre un modelo terminado: se guardan con ese escaneo
+                            root = os.path.realpath(self.root)
+                            d = os.path.realpath(os.path.join(root, str(carpeta)))
+                            if d.startswith(root + os.sep) and os.path.isdir(d):
+                                with open(os.path.join(d, "medidas_iphone.json"), "w", encoding="utf-8") as f:
+                                    json.dump({"medidas": meds}, f)
+                                await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone",
+                                                                             "carpeta": os.path.basename(d)}), phone=False)
+                            continue
+                        self.phone_measures = meds
+                        if self.session is not None:
+                            with open(os.path.join(self.session.dir, "medidas_iphone.json"), "w", encoding="utf-8") as f:
                                 json.dump({"medidas": meds}, f)
-                            await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone",
-                                                                         "carpeta": os.path.basename(d)}), phone=False)
-                        continue
-                    self.phone_measures = meds
-                    if self.session is not None:
-                        with open(os.path.join(self.session.dir, "medidas_iphone.json"), "w", encoding="utf-8") as f:
-                            json.dump({"medidas": meds}, f)
-                    await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone"}), phone=False)
-                elif kind == MSG_DISCARD and self.session is not None:
-                    sess = self.session
-                    self.session = None
-                    self.last_mesh = None
-                    await loop.run_in_executor(self.pool, sess.close)
-                    try:
-                        os.replace(sess.dir, sess.dir + "_descartado")
-                    except OSError:
-                        pass
-                    self.status.update(cuadros=0, clave=0)
-                    await self.send_status("Escaneo descartado desde el iPhone")
-                elif kind == MSG_END and self.session is not None:
-                    sess = self.session
-                    self.session = None
-                    await loop.run_in_executor(self.pool, sess.close)
-                    await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Procesando en alta calidad…")
-                    asyncio.create_task(self.final_processing(sess.dir))
+                        await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone"}), phone=False)
+                    elif kind == MSG_DISCARD and self.session is not None:
+                        sess = self.session
+                        self.session = None
+                        self.last_mesh = None
+                        await loop.run_in_executor(self.pool, sess.close)
+                        try:
+                            os.replace(sess.dir, sess.dir + "_descartado")
+                        except OSError:
+                            pass
+                        self.status.update(cuadros=0, clave=0)
+                        await self.send_status("Escaneo descartado desde el iPhone")
+                    elif kind == MSG_END and self.session is not None:
+                        sess = self.session
+                        self.session = None
+                        await loop.run_in_executor(self.pool, sess.close)
+                        await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Procesando en alta calidad…")
+                        self.lanzar(self.final_processing(sess.dir))
+                except Exception as e:      # noqa: BLE001 — un mensaje malo no debe desconectar al iPhone a medio escaneo
+                    await self.mensaje_fallido(e)
         finally:
             if self.phone is ws:
                 self.phone = None

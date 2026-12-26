@@ -386,6 +386,12 @@ def superficie_continua(mesh, profundidad=None, max_dist=0.05, quitar_densidad=0
     if m.has_vertex_colors():
         pcd.colors = m.vertex_colors
     pcd = pcd.voxel_down_sample(max(0.004, celda * 0.66))
+    # Poisson avisa "Found bad data" si algún punto trae la normal en cero o no numérica
+    # (vértices sueltos, normales que se cancelan al promediar): esos puntos se quitan antes
+    nrm = np.asarray(pcd.normals)
+    bien = np.isfinite(nrm).all(axis=1) & (np.linalg.norm(nrm, axis=1) > 1e-6)
+    if not bien.all():
+        pcd = pcd.select_by_index(np.nonzero(bien)[0])
     p, dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(
         pcd, depth=profundidad, n_threads=nucleos())
     dens = np.asarray(dens)

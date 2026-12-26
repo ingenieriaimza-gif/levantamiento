@@ -224,6 +224,31 @@ def _asset(release, name):
     return None
 
 
+def _pid_vivo(pid):
+    """¿Sigue corriendo ese proceso? En Windows no se puede usar os.kill(pid, 0): ahí TERMINA el proceso."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if sys.platform.startswith("win"):
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)           # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return code.value == 259                          # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def _to_trash(path):
     """Manda una carpeta a la Papelera de reciclaje de Windows. Devuelve True si fue a la papelera."""
     if sys.platform.startswith("win"):
@@ -561,7 +586,7 @@ class Gestion:
             escala = float(escala) if escala else None
         except (TypeError, ValueError):
             escala = None
-        asyncio.create_task(self.server.final_processing(d, escala=escala, desde_cero=bool(data.get("desde_cero"))))
+        self.server.lanzar(self.server.final_processing(d, escala=escala, desde_cero=bool(data.get("desde_cero"))))
         return web.json_response({"ok": True})
 
     # ---------------------------------------------------------- actualizaciones
@@ -639,21 +664,13 @@ class Gestion:
                     raise ValueError(f"Ruta no permitida en la actualización: {member}")
             stage = tempfile.mkdtemp(prefix="act_", dir=RAIZ)
             z.extractall(stage)
-        backup = os.path.join(RAIZ, "respaldo_anterior")
-        shutil.rmtree(backup, ignore_errors=True)
-        os.makedirs(backup)
-        for part in ("pc", "tools"):
-            src = os.path.join(stage, part)
-            if not os.path.isdir(src):
-                continue
-            dst = os.path.join(RAIZ, part)
-            if os.path.isdir(dst):
-                shutil.copytree(dst, os.path.join(backup, part))
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
-        with open(VERSION_FILE, "w", encoding="utf-8") as f:
-            json.dump(remote, f)
-        shutil.rmtree(stage, ignore_errors=True)
+        from lanzador import reemplazar_carpetas
+        try:
+            reemplazar_carpetas(stage, RAIZ, con_version=False)     # con respaldo: si falla, todo queda como estaba
+            with open(VERSION_FILE, "w", encoding="utf-8") as f:
+                json.dump(remote, f)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
 
     def _restart(self):
         exe = sys.executable
@@ -731,15 +748,15 @@ class Gestion:
                 trab = json.load(f)
         except (OSError, ValueError):
             trab = None
+        if not isinstance(trab, dict):
+            trab = None
         reg_path = os.path.join(base, "registro.txt")
         if trab:
-            try:
-                from mcp_levanta import _vivo
-                trab["en_curso"] = bool(_vivo(trab.get("pid")))
-            except Exception:       # noqa: BLE001
-                trab["en_curso"] = None
-            if trab.get("carpeta") and trab.get("nombre"):
-                reg_path = os.path.join(base, trab["carpeta"], "pruebas", trab["nombre"], "registro.txt")
+            trab["en_curso"] = _pid_vivo(trab.get("pid"))
+            carpeta, nombre = str(trab.get("carpeta") or ""), str(trab.get("nombre") or "")
+            if os.path.basename(carpeta) == carpeta and carpeta not in ("", ".", "..") \
+                    and re.match(r"^[A-Za-z0-9_\-]{1,40}$", nombre):
+                reg_path = os.path.join(base, carpeta, "pruebas", nombre, "registro.txt")
         try:
             with open(reg_path, encoding="utf-8", errors="replace") as f:
                 todo = f.read()[-200000:]
@@ -796,7 +813,7 @@ class Gestion:
         import vista_foto
         if not vista_foto.disponible():
             return web.json_response({"ok": False, "mensaje": "Esta PC no tiene tarjeta de video NVIDIA"})
-        asyncio.ensure_future(self.server.only_photo_view(d))
+        self.server.lanzar(self.server.only_photo_view(d))
         return web.json_response({"ok": True})
 
     async def html_crear(self, request):
@@ -806,7 +823,7 @@ class Gestion:
             return web.json_response({"ok": False, "mensaje": "La PC está ocupada; espera a que termine"})
         if not os.path.exists(os.path.join(d, "resultado", "vista_foto.ply")):
             return web.json_response({"ok": False, "mensaje": "Primero crea la vista foto-realista"})
-        asyncio.ensure_future(self.server.only_html(d))
+        self.server.lanzar(self.server.only_html(d))
         return web.json_response({"ok": True})
 
     async def medidas_get(self, request):
@@ -865,7 +882,7 @@ class Gestion:
         if self.busy:
             return web.json_response({"ok": False, "mensaje": "Hay otra instalación en curso"})
         self.busy = "ia"
-        asyncio.create_task(self._ia_instalar())
+        self.server.lanzar(self._ia_instalar())
         return web.json_response({"ok": True, "mensaje": "Instalando la IA. El avance se ve en el registro (Visor)."})
 
     async def _ia_instalar(self):

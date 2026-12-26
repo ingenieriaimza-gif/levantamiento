@@ -57,12 +57,61 @@ def default_folder():
     return os.path.join(os.path.expanduser("~"), "Levantamientos3D")
 
 
+def reemplazar_carpetas(origen, raiz, partes=("pc", "tools"), con_version=True):
+    """Reemplaza raiz/pc y raiz/tools por las de 'origen'. Deja la versión anterior en raiz/respaldo_anterior y, si algo
+    falla a la mitad (disco lleno, archivo bloqueado por el antivirus...), repone lo que ya se había cambiado:
+    el programa nunca queda a medias."""
+    backup = os.path.join(raiz, "respaldo_anterior")
+    shutil.rmtree(backup, ignore_errors=True)
+    os.makedirs(backup)
+    vdst = os.path.join(raiz, "version.json")
+    vguardada = os.path.join(backup, "version.json")
+    tocadas = []
+    try:
+        for part in partes:
+            src = os.path.join(origen, part)
+            if not os.path.isdir(src):
+                continue
+            dst = os.path.join(raiz, part)
+            if os.path.isdir(dst):
+                shutil.copytree(dst, os.path.join(backup, part))
+            tocadas.append(part)
+            if os.path.isdir(dst):
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst)
+        vsrc = os.path.join(origen, "version.json")
+        if con_version and os.path.exists(vsrc):
+            if os.path.exists(vdst):
+                shutil.copyfile(vdst, vguardada)
+            shutil.copyfile(vsrc, vdst)
+    except Exception:
+        for part in tocadas:
+            dst = os.path.join(raiz, part)
+            guardada = os.path.join(backup, part)
+            try:
+                shutil.rmtree(dst, ignore_errors=True)
+                if os.path.isdir(guardada):
+                    shutil.copytree(guardada, dst, dirs_exist_ok=True)
+            except OSError:
+                pass
+        try:
+            if os.path.exists(vguardada):
+                shutil.copyfile(vguardada, vdst)
+        except OSError:
+            pass
+        raise
+
+
 def apply_pending():
     """Aplica una actualización preparada en 'pendiente/' antes de cargar cualquier librería."""
     raiz = os.path.normpath(os.path.join(AQUI, ".."))
     pend = os.path.join(raiz, "pendiente")
     if not os.path.isdir(pend):
         return
+    try:
+        os.chdir(raiz)      # ni pc ni tools (que se van a reemplazar) deben ser la carpeta de trabajo de este proceso
+    except OSError:
+        pass
     res = {"fecha": time.strftime("%Y-%m-%d %H:%M"), "ok": False}
     try:
         try:
@@ -97,21 +146,7 @@ def apply_pending():
                     break
             else:
                 raise RuntimeError("no se pudieron instalar las librerías (ver registro.txt)")
-        backup = os.path.join(raiz, "respaldo_anterior")
-        shutil.rmtree(backup, ignore_errors=True)
-        os.makedirs(backup)
-        for part in ("pc", "tools"):
-            src = os.path.join(pend, part)
-            if not os.path.isdir(src):
-                continue
-            dst = os.path.join(raiz, part)
-            if os.path.isdir(dst):
-                shutil.copytree(dst, os.path.join(backup, part))
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
-        vsrc = os.path.join(pend, "version.json")
-        if os.path.exists(vsrc):
-            shutil.copyfile(vsrc, os.path.join(raiz, "version.json"))
+        reemplazar_carpetas(pend, raiz)
         res.update(ok=True, version=meta.get("version"),
                    mensaje=f"Actualizado a la versión {meta.get('version', '')}".strip())
     except Exception as e:      # noqa: BLE001

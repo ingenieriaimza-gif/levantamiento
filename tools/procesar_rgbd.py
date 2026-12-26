@@ -442,8 +442,10 @@ def fuse(meta, frames, voxel, trunc, dmax, min_conf, drop_blur, ia=None, ia_widt
         if zona is not None:
             # solo lo que cae dentro de la caja de la pieza (+2 cm): el resto no se integra
             depth = recortar_a_zona(depth, fr, zona, ow, oh, iw, ih)
-            if not depth.any():
-                return None
+        # sin ninguna lectura dentro del alcance (todo en 0, o más lejos que dmax) Open3D aborta con
+        # "No block is touched in TSDF volume": ese cuadro no aporta nada y se salta
+        if not ((depth > 0) & (depth < dmax * 1000.0)).any():
+            return None
         sx, sy = ow / float(fr.get("w", iw)), oh / float(fr.get("h", ih))
         # escalar el centro óptico respecto al centro del píxel
         K = np.array([[fr["fx"] * sx, 0, (fr["cx"] + 0.5) * sx - 0.5 + PIXEL_OFFSET],
@@ -454,6 +456,7 @@ def fuse(meta, frames, voxel, trunc, dmax, min_conf, drop_blur, ia=None, ia_widt
 
     t0 = time.time()
     n_ok = 0
+    omitidos = 0
     from concurrent.futures import ThreadPoolExecutor
     from paralelo import nucleos
     # los cuadros se leen y preparan en varios hilos mientras el volumen integra (que ya usa todos los núcleos);
@@ -489,6 +492,9 @@ def fuse(meta, frames, voxel, trunc, dmax, min_conf, drop_blur, ia=None, ia_widt
                 except RuntimeError as e:
                     # un cuadro sin profundidad útil dentro de rango no debe tumbar toda la pieza
                     log(f"  cuadro {n + 1} omitido en {etapa}: {str(e).splitlines()[0][:120]}")
+                    omitidos += 1
+            else:
+                omitidos += 1
             if n % 5 == 0 and etapa in ("fusion", "fusion2", "completo"):
                 avance(etapa, 0.85 * (n + 1) / len(used),
                        f"Uniendo cuadros {n + 1} de {len(used)}" if etapa == "fusion"
@@ -496,6 +502,8 @@ def fuse(meta, frames, voxel, trunc, dmax, min_conf, drop_blur, ia=None, ia_widt
                        else f"Completando zonas difíciles ({n + 1} de {len(used)})")
             if (n + 1) % 50 == 0:
                 log(f"  {n + 1}/{len(used)} cuadros fusionados ({time.time() - t0:.0f} s)")
+    if omitidos:
+        log(f"  {omitidos} de {len(used)} cuadros sin lecturas útiles dentro del alcance se omitieron ({etapa})")
     if ia_aporte:
         log(f"  IA: aportó detalle en {np.mean(ia_aporte) * 100:.0f} % de los píxeles (el resto, LiDAR)")
     if etapa in ("fusion", "completo"):
@@ -533,10 +541,11 @@ def cargar_zonas(dirs):
         if os.path.exists(p):
             try:
                 with open(p, encoding="utf-8") as f:
-                    z = [x for x in json.load(f).get("zonas", []) if "centro" in x and "medio" in x]
+                    z = [x for x in json.load(f).get("zonas", [])
+                         if isinstance(x, dict) and len(x.get("centro", ())) == 3 and len(x.get("medio", ())) == 3]
                 if z:
                     return z
-            except (OSError, ValueError):
+            except (OSError, ValueError, AttributeError, TypeError):
                 pass
     return []
 
@@ -550,73 +559,84 @@ def en_zonas(P, zonas, encoger=0.0):
     return m
 
 
-def zonas_a(M, zonas, scale=1.0):
-    """Cajas en otro sistema (Z arriba, escala): centro transformado; medios con los ejes cambiados."""
-    out = []
-    for z in zonas:
-        c = (M @ np.r_[np.asarray(z["centro"], float), 1.0])[:3]
-        hx, hy, hz = (np.asarray(z["medio"], float) * scale).tolist()
-        out.append(dict(z, centro=c.tolist(), medio=[hx, hz, hy]))
-    return out
+def _detalle_de_zona(meta, frames, z, k, total, lecturas, voxel):
+    """Malla a 2 mm de una pieza enfocada con las tomas cercanas, o None si no se pudo (pocas tomas, sin datos)."""
+    nombre = z.get("nombre", f"Pieza {k + 1}")
+    c, h = np.asarray(z["centro"], float), np.asarray(z["medio"], float)
+    cerca = []
+    for fr in frames:
+        p = pose_matrix(fr)[:3, 3]
+        if np.linalg.norm(np.maximum(np.abs(p - c) - h, 0)) <= 1.2:
+            cerca.append(fr)
+    if len(cerca) < 3:
+        log(f"  {nombre}: muy pocas tomas de cerca ({len(cerca)}); se queda con el detalle normal")
+        return None
+    avance("detalle", k / total, f"Detalle de {nombre} ({len(cerca)} tomas de cerca)")
+    vbg, n_ok, _ = fuse(meta, cerca, voxel, 5.0 * voxel, 1.5, 2, True, etapa="detalle", zona=z,
+                        block_count=40000)
+    if n_ok == 0:
+        log(f"  {nombre}: ninguna toma tiene lecturas útiles dentro de la pieza; se queda con el detalle normal")
+        return None
+    fino, _ = extract(vbg, lecturas, nube=False)
+    del vbg
+    F = np.asarray(fino.triangles)
+    if len(F) == 0:
+        return None
+    cen = np.asarray(fino.vertices)[F].mean(1)
+    fino.remove_triangles_by_mask(~en_zonas(cen, [z]))
+    fino.remove_unreferenced_vertices()
+    fino = clean_mesh(fino, min_triangles=50) if len(fino.triangles) else fino
+    if len(fino.triangles) == 0:
+        return None
+    fino = fino.filter_smooth_taubin(number_of_iterations=5)
+    log(f"  {nombre}: {len(fino.triangles):,} triángulos a 2 mm con {n_ok} tomas de cerca")
+    return fino
 
 
 def piezas_en_detalle(meta, frames, zonas, base, lecturas, voxel=0.002):
     """Reconstruye cada pieza enfocada a 2 mm con las tomas cercanas y la une a la malla general:
-    dentro de la caja se cambia la malla de 4 mm por la de 2 mm."""
-    trozos = []
+    dentro de la caja se cambia la malla de 4 mm por la de 2 mm.
+    Devuelve (malla, triángulos de detalle, piezas que sí quedaron en detalle). Una pieza que no se puede
+    reconstruir conserva la malla normal (no se le abre un hueco) y no impide terminar el modelo."""
+    trozos, zonas_ok = [], []
     for k, z in enumerate(zonas):
-        c, h = np.asarray(z["centro"], float), np.asarray(z["medio"], float)
-        cerca = []
-        for fr in frames:
-            p = pose_matrix(fr)[:3, 3]
-            if np.linalg.norm(np.maximum(np.abs(p - c) - h, 0)) <= 1.2:
-                cerca.append(fr)
         nombre = z.get("nombre", f"Pieza {k + 1}")
-        if len(cerca) < 3:
-            log(f"  {nombre}: muy pocas tomas de cerca ({len(cerca)}); se queda con el detalle normal")
-            continue
-        avance("detalle", k / len(zonas), f"Detalle de {nombre} ({len(cerca)} tomas de cerca)")
-        vbg, n_ok, _ = fuse(meta, cerca, voxel, 5.0 * voxel, 1.5, 2, True, etapa="detalle", zona=z,
-                            block_count=40000)
-        if n_ok == 0:
-            log(f"  {nombre}: ningún cuadro útil en el detalle; se queda con el detalle normal")
-            continue
-        fino, _ = extract(vbg, lecturas, nube=False)
-        del vbg
-        F = np.asarray(fino.triangles)
-        if len(F) == 0:
-            continue
-        cen = np.asarray(fino.vertices)[F].mean(1)
-        fino.remove_triangles_by_mask(~en_zonas(cen, [z]))
-        fino.remove_unreferenced_vertices()
-        fino = clean_mesh(fino, min_triangles=50) if len(fino.triangles) else fino
-        if len(fino.triangles) == 0:
-            continue
-        fino = fino.filter_smooth_taubin(number_of_iterations=5)
-        trozos.append(fino)
-        log(f"  {nombre}: {len(fino.triangles):,} triángulos a 2 mm con {n_ok} tomas de cerca")
+        try:
+            fino = _detalle_de_zona(meta, frames, z, k, len(zonas), lecturas, voxel)
+        except Exception as e:      # noqa: BLE001 — el detalle es un extra: si una pieza falla, se queda con el normal
+            log(f"  {nombre}: no se pudo reconstruir en detalle ({str(e).splitlines()[0][:150]}); "
+                "se queda con el detalle normal")
+            fino = None
+        if fino is not None:
+            trozos.append(fino)
+            zonas_ok.append(z)
     if not trozos:
-        return base, 0
+        return base, 0, []
     # quitar de la malla general lo que queda dentro de las cajas con detalle (encogidas 4 mm: traslape mínimo)
     F = np.asarray(base.triangles)
     cen = np.asarray(base.vertices)[F].mean(1)
     out = o3d.geometry.TriangleMesh(base)
-    out.remove_triangles_by_mask(en_zonas(cen, zonas, encoger=0.004))
+    out.remove_triangles_by_mask(en_zonas(cen, zonas_ok, encoger=0.004))
     out.remove_unreferenced_vertices()
     n_fino = 0
     for t in trozos:
         out += t
         n_fino += len(t.triangles)
     out.compute_vertex_normals()
-    return out, n_fino
+    return out, n_fino, zonas_ok
 
 
-def separar_zonas(mesh, zonas):
-    """(malla fuera de las piezas, malla dentro) según el centro de cada triángulo."""
+def separar_zonas(mesh, zonas, M=None):
+    """(malla fuera de las piezas, malla dentro) según el centro de cada triángulo.
+    M: si la malla ya pasó a otro sistema (giro y escala M: mundo de ARKit -> ese sistema), los centros se llevan
+    de vuelta al mundo de ARKit, donde están las cajas (así también cuenta el giro del escuadrado)."""
     F = np.asarray(mesh.triangles)
     if not zonas or len(F) == 0:
         return mesh, None
-    m = en_zonas(np.asarray(mesh.vertices)[F].mean(1), zonas)
+    cen = np.asarray(mesh.vertices)[F].mean(1)
+    if M is not None:
+        cen = (np.c_[cen, np.ones(len(cen))] @ np.linalg.inv(M).T)[:, :3]
+    m = en_zonas(cen, zonas)
     if not m.any():
         return mesh, None
     fuera, dentro = o3d.geometry.TriangleMesh(mesh), o3d.geometry.TriangleMesh(mesh)
@@ -819,7 +839,7 @@ def main():
                 ia = RefinadorIA()
                 log(f"IA de profundidad activa ({ia.device})")
         zonas = cargar_zonas(dirs)
-        n_detalle = 0
+        n_detalle, zonas_det = 0, []          # zonas_det: las piezas que sí quedaron reconstruidas a 2 mm
         pcd = None
 
         # ---------------- ETAPA 1: la forma del espacio (unir cuadros, corregir la deriva, malla exacta)
@@ -829,6 +849,7 @@ def main():
             _poner_poses(frames, datos["T"])
             mesh = tablas_a_malla(tablas)
             used, dropped, n_detalle = datos["used"], datos["dropped"], datos["n_detalle"]
+            zonas_det = datos.get("zonas_det", zonas if n_detalle else [])
             del tablas
             log(f"Se continúa donde se quedó: la forma del espacio ya estaba hecha ({len(mesh.triangles):,} "
                 "triángulos); no se repite.")
@@ -856,11 +877,15 @@ def main():
                     break
                 # corregir la deriva del iPhone (evita superficies dobles) y volver a unir los cuadros;
                 # la segunda vuelta alinea contra el modelo ya corregido (más nítido)
-                from alinear import refinar_poses
-                ref = clean_mesh(mesh, min_triangles=400)
-                n_corr = refinar_poses(meta, frames, ref, ARKIT_TO_CV,
-                                       avance=lambda f, t: avance("alinear", (ronda + f) / rondas, t), log=log)
-                del ref
+                try:
+                    from alinear import refinar_poses
+                    ref = clean_mesh(mesh, min_triangles=400)
+                    n_corr = refinar_poses(meta, frames, ref, ARKIT_TO_CV,
+                                           avance=lambda f, t: avance("alinear", (ronda + f) / rondas, t), log=log)
+                    del ref
+                except Exception as e:      # noqa: BLE001 — la corrección de deriva es un extra: sin ella el modelo sale igual
+                    log(f"  (corrección de deriva omitida: {(str(e).splitlines() or [''])[0][:150]})")
+                    break
                 if not n_corr:
                     break
                 with open(os.path.join(args.salida, "poses_corregidas.json"), "w") as f:
@@ -882,10 +907,15 @@ def main():
             mesh = acabado(mesh)
             if zonas:
                 log(f"Piezas enfocadas en el iPhone: {len(zonas)}")
-                mesh, n_detalle = piezas_en_detalle(meta, frames, zonas, mesh, args.lecturas)
+                try:
+                    mesh, n_detalle, zonas_det = piezas_en_detalle(meta, frames, zonas, mesh, args.lecturas)
+                except Exception as e:      # noqa: BLE001 — el detalle de piezas es un extra: sin él, el modelo sale igual
+                    log(f"  (detalle de piezas omitido: {e})")
+                    n_detalle, zonas_det = 0, []
             ck.guardar("geometria", "forma del espacio (malla exacta)",
                        datos={"T": {str(int(fr["i"])): list(fr["T"]) for fr in frames},
-                              "used": used, "dropped": dropped, "n_detalle": n_detalle},
+                              "used": used, "dropped": dropped, "n_detalle": n_detalle,
+                              "zonas_det": zonas_det},
                        **malla_a_tablas(mesh))
         A_Z = Y_UP_TO_Z_UP.copy()
         scale = 1.0
@@ -968,8 +998,14 @@ def main():
             if modo == "poisson":
                 from paralelo import superficie_continua
                 # None = el espacio es demasiado grande para hacer la superficie continua en la memoria de esta PC
-                continua = superficie_continua(tex_mesh, log=log, celda=max(0.006, 1.5 * voxel),
-                                               max_profundidad=pf["poisson"])
+                try:
+                    continua = superficie_continua(tex_mesh, log=log, celda=max(0.006, 1.5 * voxel),
+                                                   max_profundidad=pf["poisson"])
+                    if continua is not None and len(continua.triangles) == 0:
+                        raise RuntimeError("la superficie quedó vacía")
+                except Exception as e:      # noqa: BLE001 — si falla, se usa el acabado normal en vez de perder el modelo
+                    log(f"  (superficie continua omitida: {(str(e).splitlines() or [''])[0][:150]}; se usa el acabado normal)")
+                    continua = None
             if continua is not None:
                 tex_mesh = continua
             else:
@@ -983,7 +1019,7 @@ def main():
             gc.collect()
             if n_detalle:
                 # el presupuesto de triángulos se reparte: las piezas conservan su detalle (hasta la mitad)
-                fuera, dentro = separar_zonas(tex_mesh, zonas)
+                fuera, dentro = separar_zonas(tex_mesh, zonas_det)
                 if dentro is not None:
                     lim_d = target_tex // 2
                     if len(dentro.triangles) > lim_d:
@@ -1075,8 +1111,8 @@ def main():
                 f"Cuadros: {len(frames)} recibidos, {used} usados, {dropped} borrosos descartados",
                 f"Vóxel: {voxel * 1000:.1f} mm · escala ×{scale:.5f} · modo {pf['nombre']} ({pf['ram_gb']} GB de RAM)",
                 f"Extensión (X × Y × Z): {hi[0] - lo[0]:.3f} × {hi[1] - lo[1]:.3f} × {hi[2] - lo[2]:.3f} m",
-                *([f"Piezas enfocadas: {len(zonas)}; reconstruidas a 2 mm ({n_detalle:,} triángulos de detalle)."]
-                  if zonas else []),
+                *([f"Piezas enfocadas: {len(zonas)}; reconstruidas a 2 mm: {len(zonas_det)} "
+                   f"({n_detalle:,} triángulos de detalle)."] if zonas else []),
                 "Navisworks -> obj/modelo_navisworks.fbx (junto a sus textura_*.jpg), en milímetros, Z arriba.",
             ]
             if tex_info:
@@ -1102,8 +1138,8 @@ def main():
         # encoger), reducción por vóxel (poca memoria) y otro suavizado ligero. En la escena de prueba
         # esto quedó MÁS exacto que la malla sin tratar (95 %: 4.3 mm vs 6.2 mm) con la mitad de triángulos.
         stl = o3d.geometry.TriangleMesh(mesh)          # ya viene suavizada (acabado)
-        zonas_z = zonas_a(M, zonas, scale) if n_detalle else []
-        stl, stl_det = separar_zonas(stl, zonas_z)       # las piezas en detalle no se reducen
+        # las piezas en detalle no se reducen (la malla ya está girada y escalada por M; las cajas siguen en ARKit)
+        stl, stl_det = separar_zonas(stl, zonas_det, M) if n_detalle else (stl, None)
         if len(stl.triangles) > args.max_triangulos_stl:
             ratio = math.sqrt(len(stl.triangles) / args.max_triangulos_stl)
             stl = stl.simplify_vertex_clustering(voxel_size=voxel * ratio)
@@ -1128,8 +1164,8 @@ def main():
             f"Extensión (X × Y × Z): {hi[0] - lo[0]:.3f} × {hi[1] - lo[1]:.3f} × {hi[2] - lo[2]:.3f} m",
             "Sistema: Z hacia arriba; STL y OBJ en milímetros (nube en metros). Origen: donde arrancó el escaneo.",
             "Para medir e interferencias exactas: malla_solidworks.stl (solo lecturas de alta confianza).",
-            *([f"Piezas enfocadas: {len(zonas)}; reconstruidas a 2 mm ({n_detalle:,} triángulos de detalle)."]
-              if zonas else []),
+            *([f"Piezas enfocadas: {len(zonas)}; reconstruidas a 2 mm: {len(zonas_det)} "
+               f"({n_detalle:,} triángulos de detalle)."] if zonas else []),
             "Con colores y texturas: Navisworks -> obj/modelo_navisworks.fbx (junto a sus textura_*.jpg);",
             "SolidWorks 2021+ -> modelo_solidworks.3mf (textura dentro del archivo).",
             "El modelo con fotos usa esa misma malla exacta y además rellena zonas de confianza media",

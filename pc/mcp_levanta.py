@@ -65,6 +65,17 @@ def _leer(path, limite=20000):
         return None
 
 
+def _leer_json(path, limite=5_000_000):
+    """Un JSON completo (sin recortar la cola como hace _leer con 20 000 caracteres); None si no existe o está dañado."""
+    t = _leer(path, limite)
+    if not t:
+        return None
+    try:
+        return json.loads(t)
+    except ValueError:
+        return None
+
+
 def _cola(path, n):
     t = _leer(path, 200000)
     if t is None:
@@ -150,8 +161,7 @@ def t_estado(a):
                 esc.append(_resumen(n))
     esc.sort(key=lambda e: e.get("modificado", ""), reverse=True)
     p = _programa()
-    ver = _leer(os.path.join(AQUI, "..", "version.json"))
-    return _texto({"carpeta_de_escaneos": BASE, "version": json.loads(ver) if ver else None,
+    return _texto({"carpeta_de_escaneos": BASE, "version": _leer_json(os.path.join(AQUI, "..", "version.json")),
                    "programa_abierto": p is not None,
                    "programa_creando_modelo": bool(p and p.get("procesando")),
                    "programa_mensaje": (p or {}).get("mensaje"),
@@ -184,9 +194,8 @@ def t_escaneo(a):
         base = os.path.join(d, "pruebas", a["prueba"])
     out = dict(_resumen(os.path.basename(d)))
     out["verificacion_txt"] = _leer(os.path.join(base, "verificacion.txt"))
-    c = _leer(os.path.join(base, "comparacion", "comparacion.json"))
-    out["comparacion"] = json.loads(c) if c else None
-    out["medidas_iphone"] = json.loads(_leer(os.path.join(d, "medidas_iphone.json")) or "null")
+    out["comparacion"] = _leer_json(os.path.join(base, "comparacion", "comparacion.json"))
+    out["medidas_iphone"] = _leer_json(os.path.join(d, "medidas_iphone.json"))
     out["error"] = _leer(os.path.join(base, "resultado", "error.txt"))
     if a.get("prueba"):
         out["registro"] = _cola(os.path.join(base, "registro.txt"), int(a.get("lineas", 60)))
