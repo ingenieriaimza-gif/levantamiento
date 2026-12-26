@@ -8,8 +8,9 @@ con color, en metros reales, y guardarlas como PLY.
 - **Dónde se procesa el escaneo**: antes de empezar, abajo hay un selector «Procesar en la PC | Procesar en el iPhone».
   - **En la PC** (por defecto): igual que siempre; el iPhone manda los cuadros a la PC y ella arma el modelo.
   - **En el iPhone**: escaneas sin PC, guardas los cuadros en el teléfono y, al terminar («Terminar y crear el STEP
-    en el iPhone»), la app crea un modelo **STEP** y te deja compartirlo (hoja de compartir de iOS: WhatsApp,
-    Archivos, AirDrop, correo).
+    en el iPhone»), la app crea un modelo **STEP**. Lo puedes abrir con un botón en **eDrawings** (u otra app que
+    abra STEP: iOS muestra la lista corta y eliges) o compartirlo (hoja de compartir de iOS: WhatsApp, Archivos,
+    AirDrop, correo).
 - **Niveles de detalle del STEP**: Ligero (~15 mil caras), Normal (~50 mil) y Detallado (~150 mil).
   Con el escaneo sintético de prueba (14 m²) el error mediano contra la forma real fue de 0.5, 0.6 y 0.8 mm.
   Tarda de segundos a unos minutos según el escaneo y el iPhone; la app debe seguir abierta.

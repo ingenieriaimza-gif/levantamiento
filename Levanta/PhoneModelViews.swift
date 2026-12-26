@@ -81,6 +81,7 @@ struct PhoneModelHost: View {
 
 struct PhoneModelSheet: View {
     @ObservedObject var modeler: PhoneModeler
+    @State private var noAppForStep = false
 
     var body: some View {
         NavigationStack {
@@ -103,6 +104,11 @@ struct PhoneModelSheet: View {
             }
         }
         .interactiveDismissDisabled(modeler.phase == .running)
+        .alert("No hay una app para abrir STEP", isPresented: $noAppForStep) {
+            Button("Entendido", role: .cancel) {}
+        } message: {
+            Text("Instala eDrawings (o usa Compartir para mandarlo a otra app) y vuelve a intentar.")
+        }
     }
 
     // Armando el modelo
@@ -164,12 +170,14 @@ struct PhoneModelSheet: View {
                         row("Tamaño", out.dimensions)
                         row("Precisión del vóxel", String(format: "%.1f mm", out.voxelMM))
                     }
-                    Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones). En SolidWorks se abre como superficie o cuerpo gráfico; sirve para medir y como referencia.")
+                    Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones): sirve para ver, medir y como referencia en CAD.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    ShareLink(item: out.stepURL) {
-                        Label("Compartir (WhatsApp, Archivos, correo…)", systemImage: "square.and.arrow.up")
+                    Button {
+                        if !OpenInApp.shared.open(out.stepURL) { noAppForStep = true }
+                    } label: {
+                        Label("Abrir en eDrawings", systemImage: "cube.transparent")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -177,7 +185,15 @@ struct PhoneModelSheet: View {
                     .buttonStyle(.borderedProminent)
                     .tint(stepAccent)
                     .foregroundStyle(.black)
-                    Text("En la hoja que se abre elige WhatsApp. El archivo también queda en la app Archivos › Levanta › Escaneos.")
+                    ShareLink(item: out.stepURL) {
+                        Label("Compartir (WhatsApp, Archivos, correo…)", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(stepAccent)
+                    Text("«Abrir en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings. En «Compartir» elige WhatsApp. El archivo también queda en la app Archivos › Levanta › Escaneos.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

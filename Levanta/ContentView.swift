@@ -443,6 +443,18 @@ struct ScansView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Crear STEP")
             } else {
+                if url.pathExtension.lowercased() == "step" {
+                    Button {
+                        if !OpenInApp.shared.open(url) {
+                            error = "No hay una app que abra archivos STEP. Instala eDrawings o usa Compartir."
+                        }
+                    } label: {
+                        Image(systemName: "cube.transparent")
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Abrir en eDrawings")
+                }
                 ShareLink(item: url) {
                     Image(systemName: "square.and.arrow.up")
                         .frame(width: 36, height: 36)
