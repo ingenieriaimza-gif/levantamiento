@@ -19,11 +19,20 @@ guard args.count >= 4 else {
 }
 let framesDir = URL(fileURLWithPath: args[1])
 let outDir = URL(fileURLWithPath: args[2])
-let targets = args[3].split(separator: ",").compactMap { Int($0) }
+// cada objetivo puede llevar su escala de vóxel: 15000@3.0 (si no, 1.0)
+var runs: [(target: Int, scale: Float)] = []
+for item in args[3].split(separator: ",") {
+    let parts = item.split(separator: "@")
+    if let t = Int(parts[0]) { runs.append((t, parts.count > 1 ? (Float(parts[1]) ?? 1.0) : 1.0)) }
+}
 let matrix = args.contains("--matriz")
 let extras = !args.contains("--solo") && !matrix
 // con --matriz se prueban varias escalas de vóxel (cada una multiplica el vóxel que elige el programa)
-let scales: [Float] = matrix ? [1.0, 1.5, 2.0, 3.0, 4.0] : [1.0]
+if matrix {
+    let targetsOnly = runs.map { $0.target }
+    runs = []
+    for scale in [Float(1.0), 1.5, 2.0, 3.0, 4.0] { for t in targetsOnly { runs.append((t, scale)) } }
+}
 try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
 let t0 = Date()
@@ -111,8 +120,8 @@ func fail(_ text: String) {
 // MARK: 1) modelos completos
 
 var summary = ""
-for scale in scales {
-  for target in targets {
+do {
+  for (target, scale) in runs {
     let name = matrix ? "matriz_s\(Int(scale * 10))_t\(target)" : "modelo_\(target)"
     let stepURL = outDir.appendingPathComponent("\(name).step")
     try? FileManager.default.removeItem(at: stepURL)

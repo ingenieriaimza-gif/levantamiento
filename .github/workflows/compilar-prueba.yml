@@ -40,11 +40,11 @@ jobs:
           fallo=$code
           if [ $code -eq 0 ]; then
             # normal con las pruebas de cancelar / escaneo vacío; ligero y detallado por separado (memoria de cada uno)
-            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 50000 > prueba/ejecucion_50000.log 2>&1
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 50000@1.5 > prueba/ejecucion_50000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
-            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 15000 --solo > prueba/ejecucion_15000.log 2>&1
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 15000@3.0 --solo > prueba/ejecucion_15000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
-            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 150000 --solo > prueba/ejecucion_150000.log 2>&1
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 150000@1.0 --solo > prueba/ejecucion_150000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
             # matriz de escalas de vóxel (solo informa: no hace fallar la prueba)
             mkdir -p prueba/salida_matriz

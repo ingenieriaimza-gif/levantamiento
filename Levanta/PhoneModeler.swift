@@ -25,6 +25,18 @@ enum StepDetail: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Cuánto se agranda el vóxel respecto al que elige el programa. Con un vóxel más grueso el modelo ya es liviano
+    /// desde la fusión y el simplificador sí llega al número de caras pedido (con el vóxel fino se atora en unas
+    /// 76 mil caras por los huecos y las orillas del escaneo). En la prueba con un escaneo sintético de 14 m²:
+    /// ligero 15 mil caras (vóxel 20 mm), normal 50 mil (10 mm), detallado 150 mil (6.7 mm).
+    var voxelScale: Float {
+        switch self {
+        case .light: return 3.0
+        case .normal: return 1.5
+        case .detailed: return 1.0
+        }
+    }
+
     var fileSuffix: String {
         switch self {
         case .light: return "ligero"
@@ -43,9 +55,9 @@ enum StepDetail: String, CaseIterable, Identifiable {
 
     var menuTitle: String {
         switch self {
-        case .light: return "Ligero · unas 15 mil caras"
+        case .light: return "Ligero · unas 15 mil caras (para compartir)"
         case .normal: return "Normal · unas 50 mil caras"
-        case .detailed: return "Detallado · unas 150 mil caras"
+        case .detailed: return "Detallado · unas 150 mil caras (el más fiel)"
         }
     }
 }
@@ -177,7 +189,7 @@ final class PhoneModeler: ObservableObject {
 
             let url = ScanStore.stepURL(forFrames: framesDir, detail: detail)
             let built = try ModelPipeline.build(
-                framesDir: framesDir, targetFaces: detail.targetFaces, outputURL: url,
+                framesDir: framesDir, targetFaces: detail.targetFaces, voxelScale: detail.voxelScale, outputURL: url,
                 progress: { [weak self] p, text, force in self?.report(p, text, force: force) },
                 isCancelled: { [weak self] in self?.isCancelled ?? true })
 
