@@ -11,18 +11,30 @@ enum Theme {
 
 private struct HUDSurface<S: InsettableShape>: ViewModifier {
     let shape: S
+    var visible = true
 
     func body(content: Content) -> some View {
         content
-            .background(.regularMaterial, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
+            .background {
+                if visible {
+                    shape.fill(.regularMaterial)
+                        .transition(.opacity)
+                }
+            }
+            .overlay {
+                if visible {
+                    shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                        .transition(.opacity)
+                }
+            }
     }
 }
 
 extension View {
     /// Panel flotante sobre la cámara: material del sistema, esquinas continuas y un borde finísimo.
-    func hudPanel(radius: CGFloat = 26) -> some View {
-        modifier(HUDSurface(shape: RoundedRectangle(cornerRadius: radius, style: .continuous)))
+    /// Con `visible: false` queda totalmente transparente (solo se ve lo que lleva adentro).
+    func hudPanel(radius: CGFloat = 26, visible: Bool = true) -> some View {
+        modifier(HUDSurface(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), visible: visible))
     }
 
     /// Lo mismo en forma de cápsula (estados, avisos cortos).
@@ -130,6 +142,11 @@ struct RecordButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
+                // un velo oscuro muy ligero y una sombra: el aro blanco se sigue viendo sobre una pared clara
+                // cuando el panel está minimizado y no hay nada detrás del botón
+                Circle()
+                    .fill(Color.black.opacity(0.18))
+                    .frame(width: 76, height: 76)
                 Circle()
                     .strokeBorder(Color.white, lineWidth: 4)
                     .frame(width: 76, height: 76)
@@ -137,6 +154,7 @@ struct RecordButton: View {
                     .fill(Color.red)
                     .frame(width: recording ? 30 : 58, height: recording ? 30 : 58)
             }
+            .shadow(color: Color.black.opacity(0.35), radius: 6, y: 1)
             .frame(width: 84, height: 84)
             .contentShape(Circle())
             .opacity(isEnabled ? 1 : 0.35)
@@ -144,6 +162,34 @@ struct RecordButton: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(recording ? "Detener escaneo" : "Iniciar escaneo")
+    }
+}
+
+/// Asa del panel inferior (como la de las hojas de iOS): tocarla o arrastrarla hacia abajo lo minimiza y hacia arriba
+/// lo extiende. Solo ocupa una franja chica en el centro, para no tapar los toques sobre la cámara.
+struct PanelGrabber: View {
+    let expanded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Image(systemName: expanded ? "chevron.compact.down" : "chevron.compact.up")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(expanded ? 0.55 : 0.9))
+            .shadow(color: Color.black.opacity(expanded ? 0 : 0.45), radius: 3)
+            .frame(width: 140, height: 30)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggle)
+            .gesture(
+                DragGesture(minimumDistance: 10)
+                    .onEnded { value in
+                        if expanded && value.translation.height > 16 { toggle() }
+                        if !expanded && value.translation.height < -16 { toggle() }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(expanded ? "Minimizar el panel" : "Mostrar el panel")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, toggle)
     }
 }
 

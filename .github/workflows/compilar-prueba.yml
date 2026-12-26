@@ -145,9 +145,19 @@ jobs:
   # Capturas de pantalla de cada pantalla de la app en el simulador (sin cámara ni LiDAR: se usa el modo de demostración
   # `-levanta-demo <pantalla>` con datos de ejemplo). Sirven para revisar cómo se ve la interfaz sin tener un iPhone a la mano.
   capturas:
-    name: capturas (simulador)
+    name: capturas (simulador ${{ matrix.grupo }})
     runs-on: macos-15-intel
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - grupo: a
+            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor"
+            grandes: "escaneando-iphone-abierto"
+          - grupo: b
+            escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara"
+            grandes: "reubicar escaneos"
     steps:
       - uses: actions/checkout@v4
 
@@ -187,6 +197,9 @@ jobs:
         id: shots
         if: steps.sim.outputs.code == '0'
         timeout-minutes: 30
+        env:
+          ESCENAS: ${{ matrix.escenas }}
+          GRANDES: ${{ matrix.grandes }}
         run: |
           set +e
           mkdir -p capturas
@@ -220,12 +233,12 @@ jobs:
             xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i levanta >> capturas/procesos.txt
             echo "--- $2" >> capturas/procesos.txt
           }
-          for esc in reposo escaneando escaneando-iphone cobertura calor reubicar aviso procesando-pc ajustes-grande escaneos escaneos-vacio visor; do
+          for esc in $ESCENAS; do
             tomar "$esc" "$esc"
           done
           # con la letra del sistema al máximo (accesibilidad) para ver que nada se corte
           xcrun simctl ui "$UDID" content_size accessibility-extra-large >> capturas/arranque.txt 2>&1
-          for esc in escaneando-iphone reubicar escaneos; do
+          for esc in $GRANDES; do
             tomar "$esc" "${esc}_letra-grande"
           done
           xcrun simctl ui "$UDID" content_size large >> capturas/arranque.txt 2>&1
@@ -244,14 +257,14 @@ jobs:
           cp sim_errores.txt sim_estado.txt out/ 2>/dev/null || true
           tail -n 300 sim_build.log > out/sim_build_cola.log 2>/dev/null || true
           cp -R capturas/. out/ 2>/dev/null || true
-          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion_simulador=${{ steps.sim.outputs.code }}" > out/estado.txt
+          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} grupo=${{ matrix.grupo }} compilacion_simulador=${{ steps.sim.outputs.code }}" > out/estado.txt
           cd out
-          git init -q -b resultado-capturas
+          git init -q -b resultado-capturas-${{ matrix.grupo }}
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add .
           git commit -qm "Capturas de ${GITHUB_REF_NAME} (${GITHUB_SHA})"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" resultado-capturas
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" resultado-capturas-${{ matrix.grupo }}
 
       - name: Fallar si no se pudo compilar para el simulador
         if: steps.sim.outputs.code != '0'

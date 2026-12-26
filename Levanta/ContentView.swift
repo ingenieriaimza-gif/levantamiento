@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var demoViewer = false           // solo en el modo de demostración (capturas automáticas)
     @State private var settingsDetent: PresentationDetent = .medium
+    /// Panel de abajo extendido o minimizado (minimizado solo queda el botón de escanear, sin fondo).
+    @State private var panelExpanded = true
 
     /// Abrir Revisar 3D: sin modelo (elige solo lo más útil) o con un modelo de la PC elegido en "Mis escaneos".
     struct ReviewRequest: Identifiable {
@@ -66,6 +68,7 @@ struct ContentView: View {
         .onAppear {
             guard let scene = DemoMode.scene else { return }
             DemoMode.prepare(scene: scene, engine: engine)
+            if scene.hasSuffix("-min") { panelExpanded = false }
             if scene == "ajustes-grande" { settingsDetent = .large }
             showSettings = scene == "ajustes" || scene == "ajustes-grande"
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
@@ -112,6 +115,12 @@ struct ContentView: View {
         } message: {
             Text("Los puntos que no hayas guardado se perderán.")
         }
+        .onChange(of: engine.isScanning) { _, scanning in
+            // al empezar a escanear el panel se minimiza (se ven todos los puntos); al parar vuelve a extenderse
+            if DemoMode.keepsPanelOpen { return }
+            withAnimation(.snappy(duration: 0.3)) { panelExpanded = !scanning }
+        }
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: panelExpanded)
         .sensoryFeedback(.impact(weight: .medium), trigger: engine.isScanning)
         .sensoryFeedback(.warning, trigger: engine.tooFast) { _, tooFast in tooFast }
         .sensoryFeedback(.success, trigger: toast) { _, new in new != nil }
@@ -311,23 +320,42 @@ struct ContentView: View {
 
     // MARK: Panel inferior
 
+    /// Panel de abajo. Extendido tiene todo (modo, contadores, botones); minimizado no tiene fondo y solo deja el
+    /// botón de escanear/detener (y el asa para volver a extenderlo), para ver los puntos sin nada encima.
     private var bottomPanel: some View {
-        VStack(spacing: 14) {
-            modeRow
-            counterRow
-            controlsRow
+        VStack(spacing: 10) {
+            PanelGrabber(expanded: panelExpanded, toggle: togglePanel)
 
-            if phoneMode {
-                PhoneFinishButton(engine: engine)
-            } else if engine.streamToPC {
-                PCFinishButton(engine: engine, link: engine.link)
+            if panelExpanded {
+                VStack(spacing: 14) {
+                    modeRow
+                    counterRow
+                }
+                .transition(.opacity)
             }
 
-            shortcutsRow
+            controlsRow
+
+            if panelExpanded {
+                VStack(spacing: 14) {
+                    if phoneMode {
+                        PhoneFinishButton(engine: engine)
+                    } else if engine.streamToPC {
+                        PCFinishButton(engine: engine, link: engine.link)
+                    }
+                    shortcutsRow
+                }
+                .transition(.opacity)
+            }
         }
-        .padding(16)
-        .hudPanel(radius: 28)
+        .padding(.horizontal, panelExpanded ? 16 : 0)
+        .padding(.bottom, panelExpanded ? 16 : 0)
+        .hudPanel(radius: 28, visible: panelExpanded)
         .foregroundStyle(.primary)
+    }
+
+    private func togglePanel() {
+        withAnimation(.snappy(duration: 0.3)) { panelExpanded.toggle() }
     }
 
     /// El modo se elige antes de empezar; mientras escaneas queda fijo y el texto de abajo del contador dice cuál es.
@@ -367,10 +395,14 @@ struct ContentView: View {
     }
 
     private var controlsRow: some View {
-        HStack(alignment: .center) {
+        // Borrar y Guardar solo con el panel extendido y sin escanear (si no, ni se ven ni responden al toque)
+        let flanks = panelExpanded && !engine.isScanning
+        return HStack(alignment: .center) {
             HUDRoundAction(title: "Borrar", symbol: "trash") { confirmReset = true }
                 .disabled(engine.isScanning)
-                .opacity(engine.isScanning ? 0 : 1)
+                .opacity(flanks ? 1 : 0)
+                .allowsHitTesting(flanks)
+                .accessibilityHidden(!flanks)
                 .frame(maxWidth: .infinity)
 
             RecordButton(recording: engine.isScanning) { engine.toggleScanning() }
@@ -380,7 +412,9 @@ struct ContentView: View {
             HUDRoundAction(title: saving ? "Guardando" : "Guardar",
                            symbol: saving ? "hourglass" : "square.and.arrow.down") { save() }
                 .disabled(engine.isScanning || saving || engine.pointCount == 0 || engine.pcCapture)
-                .opacity(engine.isScanning ? 0 : 1)
+                .opacity(flanks ? 1 : 0)
+                .allowsHitTesting(flanks)
+                .accessibilityHidden(!flanks)
                 .frame(maxWidth: .infinity)
         }
     }

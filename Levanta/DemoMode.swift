@@ -14,6 +14,17 @@ enum DemoMode {
 
     static var isOn: Bool { scene != nil }
 
+    /// Las escenas "...-abierto" dejan el panel de abajo extendido aunque se esté escaneando; "...-min" lo minimizan.
+    static var keepsPanelOpen: Bool { scene?.hasSuffix("-abierto") == true }
+
+    /// El nombre de la escena sin los sufijos de estado del panel.
+    static func baseScene(_ scene: String) -> String {
+        for suffix in ["-abierto", "-min"] where scene.hasSuffix(suffix) {
+            return String(scene.dropLast(suffix.count))
+        }
+        return scene
+    }
+
     /// STL de ejemplo (una pequeña estructura con tuberías) para probar el visor 3D.
     static var sampleSTL: URL {
         let dir = (try? ScanStore.folder()) ?? FileManager.default.temporaryDirectory
@@ -23,7 +34,7 @@ enum DemoMode {
     // MARK: Datos de ejemplo por pantalla
 
     static func prepare(scene: String, engine: ScanEngine) {
-        if scene == "escaneos-vacio" { clearFiles() } else { prepareFiles() }
+        if baseScene(scene) == "escaneos-vacio" { clearFiles() } else { prepareFiles() }
         let link = engine.link
         engine.trackingOK = true
         engine.trackingText = "Estable"
@@ -31,7 +42,7 @@ enum DemoMode {
         link.demoState(connected: true, frames: 0, processing: false, progress: nil)
         link.demoScans = pcScans()
 
-        switch scene {
+        switch baseScene(scene) {
         case "escaneando":
             engine.processMode = .pc
             engine.pcCapture = true
