@@ -27,7 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        include:
+          - os: macos-15          # arm64: prueba el modelado y además compila la app
+            build: true
+          - os: macos-15-intel    # Intel: solo prueba el modelado (instalar XcodeGen tarda 5 min ahí)
+            build: false
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -59,13 +63,16 @@ jobs:
           exit 0
 
       - name: Instalar XcodeGen
+        if: matrix.build
         run: brew install xcodegen
 
       - name: Generar proyecto de Xcode
+        if: matrix.build
         run: xcodegen generate
 
       - name: Compilar (sin firmar)
         id: build
+        if: matrix.build
         run: |
           set +e
           xcodebuild \
@@ -108,12 +115,13 @@ jobs:
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "resultado-${{ matrix.os }}"
 
       - name: Fallar si algo no salió bien
-        if: steps.build.outputs.code != '0' || steps.prueba.outputs.code != '0'
+        if: (matrix.build && steps.build.outputs.code != '0') || steps.prueba.outputs.code != '0'
         run: |
           echo "compilación=${{ steps.build.outputs.code }}  prueba del modelado=${{ steps.prueba.outputs.code }}"
           exit 1
 
       - name: Empaquetar IPA de prueba
+        if: matrix.build
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Levanta.app Payload/
@@ -121,6 +129,7 @@ jobs:
           ls -lh Levanta-prueba.ipa
 
       - uses: actions/upload-artifact@v4
+        if: matrix.build
         with:
           name: Levanta-prueba-ipa-${{ matrix.os }}
           path: Levanta-prueba.ipa

@@ -104,7 +104,7 @@ enum ModelPipeline {
         // 6) archivo STEP
         progress(0.92, "Escribiendo el archivo STEP (\(countText(finalMesh.triangleCount)) caras)…", true)
         let info = try StepWriter.write(finalMesh, name: outputURL.deletingPathExtension().lastPathComponent,
-                                        to: outputURL,
+                                        to: outputURL, minShellFaces: 12,
                                         progress: { p in progress(0.92 + 0.08 * p, nil, false) },
                                         isCancelled: isCancelled)
 

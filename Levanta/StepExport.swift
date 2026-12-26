@@ -55,7 +55,9 @@ enum StepWriter {
     private static func f6(_ x: Double) -> String { String(format: "%.6f", x) }
 
     /// Escribe `mesh` en `url`. `progress` recibe 0…1; `isCancelled` se consulta de vez en cuando.
-    static func write(_ mesh: TriMesh, name: String, to url: URL,
+    /// `minShellFaces`: los cascos de menos caras que eso no se escriben. Al unir puntos y descartar caras degeneradas
+    /// puede quedar alguna cara suelta (unida al resto solo por un vértice); un CAD la vería como un cuerpo aparte.
+    static func write(_ mesh: TriMesh, name: String, to url: URL, minShellFaces: Int = 1,
                       progress: ((Double) -> Void)? = nil,
                       isCancelled: (() -> Bool)? = nil) throws -> Info {
         // 1) Vértices a la precisión con que se escriben (0.001 mm; los que caen en el mismo punto se unen) y
@@ -181,6 +183,11 @@ enum StepWriter {
                 groupOfRoot[r] = groups.count
                 groups.append([Int32(t)])
             }
+        }
+
+        if minShellFaces > 1 {
+            groups = groups.filter { $0.count >= minShellFaces }
+            if groups.isEmpty { throw StepError.empty }
         }
 
         // 3) una componente es cerrada si todas sus aristas tienen exactamente 2 caras
