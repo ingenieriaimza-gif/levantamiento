@@ -79,30 +79,12 @@ final class PhoneModeler: ObservableObject {
     @Published private(set) var errorText: String?
     @Published private(set) var preview: TriMesh?
 
-    private struct Cancelled: Error {}
-
-    private enum ModelError: LocalizedError {
-        case tooFewFrames
-        case noSurface
-        case lowSpace
-
-        var errorDescription: String? {
-            switch self {
-            case .tooFewFrames:
-                return "El escaneo tiene muy pocas fotos con profundidad. Escanea un poco más y vuelve a intentarlo."
-            case .noSurface:
-                return "No se encontró superficie suficiente. Escanea con más cobertura (a menos de 3 m, sin moverte muy rápido)."
-            case .lowSpace:
-                return "El iPhone casi no tiene espacio libre. Borra escaneos viejos en \"Mis escaneos\" y vuelve a intentarlo."
-            }
-        }
-    }
-
     private let work = DispatchQueue(label: "levanta.phonemodeler", qos: .userInitiated)
     private let lock = NSLock()
     private var cancelFlag = false
     private var lastPost = Date.distantPast
     private var bgTask = UIBackgroundTaskIdentifier.invalid
+    private var idleBefore = false
 
     private var isCancelled: Bool {
         lock.lock()
@@ -131,7 +113,8 @@ final class PhoneModeler: ObservableObject {
         preview = nil
         phase = .running
         lastPost = Date.distantPast
-        UIApplication.shared.isIdleTimerDisabled = true
+        idleBefore = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true      // la pantalla no se apaga mientras se arma el modelo
         beginBackground()
         work.async { [weak self] in
             self?.run(framesDir: framesDir, detail: detail)
@@ -180,82 +163,28 @@ final class PhoneModeler: ObservableObject {
         }
     }
 
-    private func check() throws {
-        if isCancelled { throw Cancelled() }
-    }
-
     private func isCancelError(_ error: Error) -> Bool {
-        if error is Cancelled { return true }
+        if error is ModelPipeline.Cancelled { return true }
         if let s = error as? StepWriter.StepError, case .cancelled = s { return true }
         return false
-    }
-
-    private func countText(_ n: Int) -> String {
-        if n >= 1_000_000 { return String(format: "%.1f millones", Double(n) / 1_000_000) }
-        if n >= 1_000 { return String(format: "%.0f mil", Double(n) / 1_000) }
-        return "\(n)"
     }
 
     // MARK: Proceso completo (hilo de trabajo)
 
     private func run(framesDir: URL, detail: StepDetail) {
         do {
-            if KeyframeRecorder.freeBytes() < 150_000_000 { throw ModelError.lowSpace }
+            if KeyframeRecorder.freeBytes() < 150_000_000 { throw ModelPipeline.Failure.lowSpace }
 
-            // 1) fotos y poses
-            report(0.0, "Leyendo las fotos del escaneo…", force: true)
-            let all = try FrameStore.load(directory: framesDir)
-            let frames = all.filter { FileManager.default.fileExists(atPath: $0.depthURL.path) }
-            if frames.count < 3 { throw ModelError.tooFewFrames }
-            try check()
-
-            // 2) tamaño de lo escaneado → tamaño de vóxel
-            report(0.03, "Midiendo lo escaneado…", force: true)
-            let area = VoxelPlanner.estimateArea(frames: frames, isCancelled: { self.isCancelled })
-            try check()
-            if area < 0.05 { throw ModelError.noSurface }
-            let voxel = VoxelPlanner.chooseVoxel(area: area)
-            report(0.08, "Vóxel de \(String(format: "%.1f", Double(voxel) * 1000)) mm", force: true)
-
-            // 3) unir la profundidad de todas las vistas y sacar la superficie
-            let fused = try fuse(frames: frames, voxel: voxel, area: area)
-            try check()
-
-            // 4) limpiar
-            report(0.65, "Limpiando la malla…", force: true)
-            let manifold = MeshTools.removeNonManifold(fused).mesh
-            let cleaned = MeshTools.dropSmallComponents(manifold)
-            if cleaned.triangleCount < 100 { throw ModelError.noSurface }
-            try check()
-
-            // 5) simplificar
-            var finalMesh = cleaned
-            if cleaned.triangleCount > detail.targetFaces {
-                report(0.67, "Simplificando el modelo (\(countText(cleaned.triangleCount)) caras)…", force: true)
-                let simplifier = QuadricSimplifier(cleaned)
-                finalMesh = simplifier.run(target: detail.targetFaces,
-                                           progress: { p in self.report(0.67 + 0.25 * p) },
-                                           isCancelled: { self.isCancelled })
-                try check()
-            }
-            if finalMesh.triangleCount < 4 { throw ModelError.noSurface }
-
-            // 6) archivo STEP
-            report(0.92, "Escribiendo el archivo STEP (\(countText(finalMesh.triangleCount)) caras)…", force: true)
             let url = ScanStore.stepURL(forFrames: framesDir, detail: detail)
-            let info = try StepWriter.write(finalMesh, name: url.deletingPathExtension().lastPathComponent, to: url,
-                                            progress: { p in self.report(0.92 + 0.08 * p) },
-                                            isCancelled: { self.isCancelled })
+            let built = try ModelPipeline.build(
+                framesDir: framesDir, targetFaces: detail.targetFaces, outputURL: url,
+                progress: { [weak self] p, text, force in self?.report(p, text, force: force) },
+                isCancelled: { [weak self] in self?.isCancelled ?? true })
 
-            var dims = ""
-            if let b = finalMesh.bounds {
-                dims = String(format: "%.2f × %.2f × %.2f m (X × alto × Z)",
-                              b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z)
-            }
-            let result = Output(stepURL: url, faces: info.faces, bytes: info.bytes,
-                                voxelMM: Double(voxel) * 1000, dimensions: dims, detail: detail,
-                                closedShells: info.closedShells, openShells: info.openShells)
-            let meshForPreview = finalMesh
+            let result = Output(stepURL: built.stepURL, faces: built.faces, bytes: built.bytes,
+                                voxelMM: Double(built.voxel) * 1000, dimensions: built.dimensions, detail: detail,
+                                closedShells: built.closedShells, openShells: built.openShells)
+            let meshForPreview = built.mesh
             DispatchQueue.main.async {
                 self.output = result
                 self.preview = meshForPreview
@@ -287,29 +216,7 @@ final class PhoneModeler: ObservableObject {
     }
 
     private func finishWork() {
-        UIApplication.shared.isIdleTimerDisabled = false
+        UIApplication.shared.isIdleTimerDisabled = idleBefore
         endBackground()
-    }
-
-    /// Une todas las vistas en un volumen de distancias y devuelve la superficie. El volumen (lo que más
-    /// memoria ocupa) se libera al salir de esta función, antes de limpiar y simplificar la malla.
-    private func fuse(frames: [SavedFrame], voxel: Float, area: Double) throws -> TriMesh {
-        let volume = TSDFVolume(voxel: voxel)
-        volume.reserve(blocks: VoxelPlanner.expectedBlocks(area: area, voxel: voxel))
-        let n = frames.count
-        for (k, f) in frames.enumerated() {
-            if isCancelled { throw Cancelled() }
-            autoreleasepool {
-                if let z = FrameStore.readDepth(f) {
-                    volume.integrate(depth: z, frame: f)
-                }
-            }
-            report(0.08 + 0.47 * Double(k + 1) / Double(n), "Uniendo la profundidad: vista \(k + 1) de \(n)…")
-        }
-        if isCancelled { throw Cancelled() }
-        report(0.55, "Sacando la superficie…", force: true)
-        let mesh = volume.extractSurface(minWeight: 2, isCancelled: { self.isCancelled })
-        if isCancelled { throw Cancelled() }
-        return mesh
     }
 }

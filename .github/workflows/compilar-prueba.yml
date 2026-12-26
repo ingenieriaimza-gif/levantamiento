@@ -1,6 +1,9 @@
 name: Compilar prueba (ramas)
 
-# Compila la app del iPhone en las ramas que NO son main, solo para ver si hay errores.
+# En las ramas que NO son main:
+#   1) prueba en la máquina Mac el código de modelado (el mismo que corre en el iPhone) con un escaneo
+#      sintético y deja los resultados;
+#   2) compila la app del iPhone sin firmar, solo para ver si hay errores.
 # No publica nada: deja el resultado en la rama "resultado-compilacion" y la IPA de prueba como artefacto.
 on:
   push:
@@ -8,6 +11,7 @@ on:
     paths:
       - "Levanta/**"
       - "project.yml"
+      - "pruebas_ios/**"
       - ".github/workflows/compilar-prueba.yml"
   workflow_dispatch:
 
@@ -17,8 +21,35 @@ permissions:
 jobs:
   compilar:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Probar el modelado (código de Swift en la Mac)
+        id: prueba
+        timeout-minutes: 30
+        run: |
+          set +e
+          mkdir -p prueba/datos prueba/salida
+          unzip -q pruebas_ios/escaneo_sintetico.zip -d prueba/datos
+          swiftc -O -wmo -o prueba/prueba_modelado \
+            Levanta/StepExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
+            Levanta/ModelPipeline.swift pruebas_ios/main.swift > prueba/compilacion.log 2>&1
+          code=$?
+          echo "== compilación de la prueba (código $code) =="; head -n 80 prueba/compilacion.log
+          fallo=$code
+          if [ $code -eq 0 ]; then
+            # normal con las pruebas de cancelar / escaneo vacío; ligero y detallado por separado (memoria de cada uno)
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 50000 > prueba/ejecucion_50000.log 2>&1
+            c=$?; [ $c -ne 0 ] && fallo=$c
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 15000 --solo > prueba/ejecucion_15000.log 2>&1
+            c=$?; [ $c -ne 0 ] && fallo=$c
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 150000 --solo > prueba/ejecucion_150000.log 2>&1
+            c=$?; [ $c -ne 0 ] && fallo=$c
+            for f in prueba/ejecucion_*.log; do echo "== $f =="; tail -n 40 "$f"; done
+          fi
+          echo "code=$fallo" >> "$GITHUB_OUTPUT"
+          exit 0
 
       - name: Instalar XcodeGen
         run: brew install xcodegen
@@ -43,7 +74,7 @@ jobs:
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           grep -E "error:" xcodebuild.log | sort -u | head -200 > errores.txt || true
-          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|StepExport|MeshSimplifier|ScanEngine|ContentView)\.swift" | sort -u | head -200 > avisos.txt || true
+          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|MeshSimplifier|ScanEngine|ContentView)\.swift" | sort -u | head -200 > avisos.txt || true
           grep -E "BUILD (SUCCEEDED|FAILED)" xcodebuild.log > estado_build.txt || true
           echo "== errores =="; cat errores.txt
           echo "== avisos de los archivos nuevos =="; cat avisos.txt
@@ -55,7 +86,12 @@ jobs:
           mkdir -p out
           cp errores.txt avisos.txt estado_build.txt out/ 2>/dev/null || true
           tail -n 300 xcodebuild.log > out/xcodebuild_cola.log || true
-          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} codigo=${{ steps.build.outputs.code }}" > out/estado.txt
+          cp prueba/compilacion.log out/prueba_compilacion.log 2>/dev/null || true
+          for f in prueba/ejecucion_*.log; do cp "$f" "out/prueba_$(basename "$f")" 2>/dev/null || true; done
+          cp prueba/salida/resumen_prueba.txt out/ 2>/dev/null || true
+          for f in prueba/salida/modelo_*.bin; do cp "$f" out/ 2>/dev/null || true; done
+          for f in prueba/salida/modelo_*.step; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
+          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
           cd out
           git init -q -b resultado-compilacion
           git config user.name "github-actions"
@@ -64,9 +100,11 @@ jobs:
           git commit -qm "Resultado de compilar ${GITHUB_REF_NAME} (${GITHUB_SHA})"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" resultado-compilacion
 
-      - name: Fallar si no compiló
-        if: steps.build.outputs.code != '0'
-        run: exit 1
+      - name: Fallar si algo no salió bien
+        if: steps.build.outputs.code != '0' || steps.prueba.outputs.code != '0'
+        run: |
+          echo "compilación=${{ steps.build.outputs.code }}  prueba del modelado=${{ steps.prueba.outputs.code }}"
+          exit 1
 
       - name: Empaquetar IPA de prueba
         run: |
