@@ -1,0 +1,1 @@
+escala=1.0 objetivo=150000 voxel_mm=6.75 area_m2=13.86 triangulos_crudos=1209664 limpios=1138907 finales=149996 cascos_cerrados=0 cascos_abiertos=5 step_bytes=45742744 segundos=15.7 pico_MB=348 dims=4.69 × 2.39 × 1.87 m (X × alto × Z)
