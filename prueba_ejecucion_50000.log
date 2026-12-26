@@ -1,0 +1,25 @@
+
+=== objetivo 50000 caras, escala de vóxel 1.5 ===
+[   0.0 s, pico     4 MB] 0.00 Leyendo las fotos del escaneo…
+[   0.0 s, pico     5 MB] 0.03 Midiendo lo escaneado…
+[   0.0 s, pico     7 MB] 0.08 Vóxel de 10.1 mm
+[   1.4 s, pico    55 MB] 0.55 Sacando la superficie…
+[   1.5 s, pico    71 MB] 0.65 Limpiando la malla…
+[   1.8 s, pico    98 MB] 0.67 Simplificando el modelo (482 mil caras)…
+[   4.8 s, pico   166 MB] 0.92 Escribiendo el archivo STEP (50 mil caras)…
+RESULTADO escala=1.5 objetivo=50000 voxel_mm=10.12 area_m2=13.86 triangulos_crudos=508702 limpios=482014 finales=49999 cascos_cerrados=0 cascos_abiertos=4 step_bytes=15118140 segundos=5.2 pico_MB=167 dims=4.70 × 2.39 × 2.23 m (X × alto × Z)
+validación del STEP: 30398 puntos, 49999 caras, sin problemas
+
+=== cancelar durante la fusión ===
+[   6.9 s, pico   167 MB] cancelado tras 5 vistas: ok
+
+=== cancelar durante la simplificación ===
+[  11.7 s, pico   415 MB] simplificación: ok
+
+=== cancelar durante la escritura del STEP ===
+[  28.9 s, pico   424 MB] escritura del STEP: ok
+
+=== escaneo sin profundidad ===
+[  28.9 s, pico   424 MB] escaneo sin profundidad: ok (El escaneo tiene muy pocas fotos con profundidad. Escanea un poco más y vuelve a intentarlo.)
+
+[  28.9 s, pico   424 MB] fin; fallos: 0

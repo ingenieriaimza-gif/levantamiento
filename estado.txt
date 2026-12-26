@@ -1,0 +1,1 @@
+mac=macos-15 rama=iphone-step commit=04f71929cf3c53c76f1b3e42be00b9812d55694e compilacion=0 prueba_modelado=0
