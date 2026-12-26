@@ -1,17 +1,21 @@
 import SwiftUI
 import ARKit
+import AVFoundation
 import Combine
-
-private let accent = Color(red: 0.96, green: 0.66, blue: 0.13)   // ámbar de topografía
 
 struct ContentView: View {
     @StateObject private var engine = ScanEngine()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSettings = false
     @State private var showScans = false
     @State private var saving = false
     @State private var confirmReset = false
     @State private var review: ReviewRequest?
     @State private var toast: String?
+    @State private var toastTask: Task<Void, Never>?
+    @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var demoViewer = false           // solo en el modo de demostración (capturas automáticas)
 
     /// Abrir Revisar 3D: sin modelo (elige solo lo más útil) o con un modelo de la PC elegido en "Mis escaneos".
     struct ReviewRequest: Identifiable {
@@ -33,96 +37,74 @@ struct ContentView: View {
         engine.isScanning || engine.pointCount > 0 || engine.keyframeCount > 0 || engine.modeler.isRunning
     }
 
+    /// Sin permiso para la cámara (negado en Ajustes o por restricciones).
+    private var cameraBlocked: Bool {
+        engine.cameraDenied || cameraStatus == .denied || cameraStatus == .restricted
+    }
+
     var body: some View {
         ZStack {
             ARContainer(engine: engine)
                 .ignoresSafeArea()
 
-            reticle
+            if cameraBlocked {
+                CameraAccessView()
+            } else {
+                reticle
 
-            PhoneModelHost(modeler: engine.modeler, onClosed: { engine.resumeCameraAfterModel() })
+                PhoneModelHost(modeler: engine.modeler, onClosed: { engine.resumeCameraAfterModel() })
 
-            if engine.isScanning && engine.needRelocalize {
-                RelocalizeCard(onContinue: { engine.resumeHere() })
+                if !engine.lidarAvailable {
+                    NoLidarCard()
+                }
+
+                if engine.isScanning && engine.needRelocalize {
+                    RelocalizeCard(onContinue: { engine.resumeHere() })
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+
+                hud
             }
-
-            VStack(spacing: 12) {
-                topBar
-                if engine.streamToPC && !phoneMode {
-                    PCStatusPill(link: engine.link, triangles: engine.liveMeshTriangles)
-                }
-                if engine.streamToPC {
-                    AppUpdateBanner(link: engine.link)
-                }
-                if engine.colorMode == .coverage && (engine.isScanning || engine.pointCount > 0) {
-                    QualityLegend()
-                }
-                FocusBar(focus: engine.focus,
-                         guide: engine.isScanning ? engine.guide : nil,
-                         progress: engine.zoneProgress,
-                         voice: $engine.voiceGuide,
-                         scanning: engine.isScanning)
-                Spacer()
-                if engine.isScanning && engine.personInView {
-                    Label("Persona detectada: se ignora", systemImage: "person.fill.xmark")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Color(red: 0.35, green: 0.69, blue: 1.0).opacity(0.9), in: Capsule())
-                        .foregroundStyle(.black)
-                        .transition(.opacity)
-                }
-                if engine.isScanning && engine.holdingStill && !engine.tooFast && engine.guide?.kind != .ready {
-                    Label("Sin movimiento: en pausa hasta que te muevas", systemImage: "pause.circle.fill")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .transition(.opacity)
-                }
-                if engine.isScanning && engine.tooFast {
-                    Label("Más despacio para fotos nítidas", systemImage: "tortoise.fill")
-                        .font(.subheadline.weight(.bold))
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Color(red: 0.95, green: 0.35, blue: 0.25).opacity(0.92), in: Capsule())
-                        .foregroundStyle(.white)
-                        .transition(.opacity)
-                }
-                if let msg = engine.statusMessage {
-                    Text(msg)
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.red.opacity(0.85), in: Capsule())
-                        .onTapGesture { engine.statusMessage = nil }
-                }
-                if let t = toast {
-                    Text(t)
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .transition(.opacity)
-                }
-                bottomBar
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+        }
+        .tint(Theme.accent)
+        .onAppear {
+            guard let scene = DemoMode.scene else { return }
+            DemoMode.prepare(scene: scene, engine: engine)
+            showSettings = scene == "ajustes"
+            showScans = scene == "escaneos"
+            demoViewer = scene == "visor"
+        }
+        .sheet(isPresented: $demoViewer) {
+            StlViewerSheet(url: DemoMode.sampleSTL)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // al volver de Ajustes (donde se pudo dar permiso a la cámara) se vuelve a revisar y a encender
+            guard phase == .active else { return }
+            cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
+            if cameraStatus == .authorized && engine.cameraDenied { engine.restartCamera() }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(engine: engine)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showScans) {
             ScansView(link: engine.link, onOpen: { m in
                 // se cierra la lista y, ya cerrada, se abre el modelo de la PC en Revisar 3D
                 showScans = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
                     review = ReviewRequest(model: m)
                 }
             }, onStep: { dir, detail in
                 // se cierra la lista y, ya cerrada, empieza a armarse el STEP en el iPhone
                 showScans = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
                     engine.startModel(framesDir: dir, detail: detail)
                 }
             })
+            .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: $review) { r in
             ReviewView(engine: engine, initial: r.model)
@@ -133,6 +115,87 @@ struct ContentView: View {
         } message: {
             Text("Los puntos que no hayas guardado se perderán.")
         }
+        .sensoryFeedback(.impact(weight: .medium), trigger: engine.isScanning)
+        .sensoryFeedback(.warning, trigger: engine.tooFast) { _, tooFast in tooFast }
+        .sensoryFeedback(.success, trigger: toast) { _, new in new != nil }
+        .sensoryFeedback(.selection, trigger: engine.colorMode)
+        .sensoryFeedback(.selection, trigger: engine.liveBackground)
+        .sensoryFeedback(.selection, trigger: engine.showCloud)
+    }
+
+    // MARK: Pantalla de escaneo
+
+    private var hud: some View {
+        VStack(spacing: 10) {
+            topBar
+
+            VStack(spacing: 8) {
+                if engine.streamToPC && !phoneMode {
+                    PCStatusPill(link: engine.link, triangles: engine.liveMeshTriangles, onTap: { showSettings = true })
+                }
+                if engine.streamToPC {
+                    AppUpdateBanner(link: engine.link)
+                }
+                HealthBanner(health: engine.health)
+                if let hint = engine.trackingHint, !engine.needRelocalize {
+                    HUDNotice(text: hint, symbol: "iphone.gen3.radiowaves.left.and.right", tint: .yellow)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if engine.colorMode == .coverage && (engine.isScanning || engine.pointCount > 0) {
+                    QualityLegend()
+                }
+            }
+
+            FocusBar(focus: engine.focus,
+                     guide: engine.isScanning ? engine.guide : nil,
+                     progress: engine.zoneProgress,
+                     voice: $engine.voiceGuide,
+                     scanning: engine.isScanning)
+
+            Spacer(minLength: 0)
+
+            notices
+
+            bottomPanel
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .animation(.snappy(duration: 0.28), value: engine.isScanning)
+        .animation(.snappy(duration: 0.28), value: engine.personInView)
+        .animation(.snappy(duration: 0.28), value: engine.holdingStill)
+        .animation(.snappy(duration: 0.28), value: engine.tooFast)
+        .animation(.snappy(duration: 0.28), value: engine.statusMessage)
+        .animation(.snappy(duration: 0.28), value: engine.trackingHint)
+        .animation(.snappy(duration: 0.28), value: toast)
+    }
+
+    /// Avisos de lo que pasa en este momento (se van solos cuando deja de pasar).
+    @ViewBuilder
+    private var notices: some View {
+        VStack(spacing: 8) {
+            if engine.isScanning && engine.personInView {
+                HUDNotice(text: "Persona detectada: se ignora", symbol: "person.fill.xmark", tint: .cyan)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if engine.isScanning && engine.holdingStill && !engine.tooFast && engine.guide?.kind != .ready {
+                HUDNotice(text: "Sin movimiento: en pausa hasta que te muevas", symbol: "pause.circle.fill", tint: .secondary)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if engine.isScanning && engine.tooFast {
+                HUDNotice(text: "Más despacio para fotos nítidas", symbol: "tortoise.fill", tint: .orange)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if let msg = engine.statusMessage {
+                HUDNotice(text: msg, symbol: "exclamationmark.triangle.fill", tint: .yellow,
+                          onDismiss: { engine.statusMessage = nil })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if let t = toast {
+                HUDNotice(text: t, symbol: "checkmark.circle.fill", tint: .green)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
     }
 
     // MARK: Mira central con distancia
@@ -142,142 +205,112 @@ struct ContentView: View {
         let color: Color
         let hint: String
         if let d {
-            if d < 0.25 { color = .red; hint = "muy cerca · aléjate" }
-            else if d <= 1.5 { color = .green; hint = "precisión alta" }
-            else if d <= 3.0 { color = accent; hint = "precisión media" }
-            else { color = .red; hint = "muy lejos" }
+            if d < 0.25 { color = .red; hint = "Muy cerca · aléjate" }
+            else if d <= 1.5 { color = .green; hint = "Precisión alta" }
+            else if d <= 3.0 { color = Theme.accent; hint = "Precisión media" }
+            else { color = .red; hint = "Muy lejos" }
         } else {
-            color = .white.opacity(0.6); hint = "sin lectura"
+            color = Color.white.opacity(0.6); hint = "Sin lectura"
         }
-        return VStack(spacing: 6) {
+        let distance = d.map { String(format: "%.2f m", $0) } ?? "–"
+        return VStack(spacing: 8) {
             ZStack {
-                Circle().stroke(color, lineWidth: 2).frame(width: 34, height: 34)
+                Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 34, height: 34)
                 Circle().fill(color).frame(width: 4, height: 4)
             }
-            VStack(spacing: 0) {
-                Text(d.map { String(format: "%.2f m", $0) } ?? "–")
-                    .font(.system(size: 15, weight: .bold, design: .monospaced))
-                Text(hint).font(.caption2)
+            VStack(spacing: 1) {
+                Text(distance)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                Text(hint).font(.caption2.weight(.medium))
             }
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(.black.opacity(0.45), in: Capsule())
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(Color.black.opacity(0.45), in: Capsule(style: .continuous))
             .foregroundStyle(color)
         }
+        .animation(.easeOut(duration: 0.15), value: color)
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Distancia al centro de la imagen")
+        .accessibilityValue(d == nil ? "sin lectura" : "\(distance), \(hint)")
     }
 
     // MARK: Barra superior
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(engine.trackingOK ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
+        HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(engine.trackingOK ? Color.green : Color.orange)
+                    .symbolEffect(.pulse, isActive: !engine.trackingOK && !reduceMotion)
                 Text(engine.trackingText)
                     .font(.footnote.weight(.medium))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .hudCapsule()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Seguimiento: \(engine.trackingText)")
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            Button {
-                engine.colorMode = engine.colorMode == .coverage ? .real : .coverage
-            } label: {
-                Image(systemName: engine.colorMode == .coverage ? "checkmark.seal.fill" : "paintpalette.fill")
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
+            HStack(spacing: 0) {
+                Button {
+                    engine.colorMode = engine.colorMode == .coverage ? .real : .coverage
+                } label: {
+                    Image(systemName: engine.colorMode == .coverage ? "checkmark.seal.fill" : "paintpalette.fill")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(engine.colorMode == .coverage ? "Ver color real" : "Ver cobertura")
+
+                Divider().frame(height: 22)
+
+                Button {
+                    engine.liveBackground = engine.liveBackground.next
+                } label: {
+                    Image(systemName: engine.liveBackground.symbol)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Fondo de la cámara: \(engine.liveBackground.title)")
+
+                Divider().frame(height: 22)
+
+                Button {
+                    engine.showCloud.toggle()
+                } label: {
+                    Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(engine.showCloud ? "Ocultar nube" : "Mostrar nube")
             }
-            .accessibilityLabel(engine.colorMode == .coverage ? "Ver color real" : "Ver cobertura")
-
-            Button {
-                engine.liveBackground = engine.liveBackground.next
-            } label: {
-                Image(systemName: engine.liveBackground.symbol)
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-            }
-            .accessibilityLabel("Fondo de la cámara: \(engine.liveBackground.title)")
-
-            Button {
-                engine.showCloud.toggle()
-            } label: {
-                Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-            }
-            .accessibilityLabel(engine.showCloud ? "Ocultar nube" : "Mostrar nube")
+            .font(.system(size: 17, weight: .semibold))
+            .buttonStyle(PressableStyle())
+            .foregroundStyle(.primary)
+            .hudCapsule()
 
             Button {
                 showSettings = true
             } label: {
-                Image(systemName: "desktopcomputer")
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
+                Image(systemName: "gearshape.fill")
             }
-            .accessibilityLabel("Conexión con la PC")
+            .buttonStyle(HUDIconButtonStyle())
+            .foregroundStyle(.primary)
+            .accessibilityLabel("Ajustes y conexión con la PC")
         }
-        .foregroundStyle(.white)
     }
 
-    // MARK: Barra inferior
+    // MARK: Panel inferior
 
-    private var bottomBar: some View {
+    private var bottomPanel: some View {
         VStack(spacing: 14) {
-            if !engine.isScanning {
-                ProcessModePicker(engine: engine, locked: modeLocked)
-            } else {
-                // el modo se elige antes de empezar y queda fijo mientras escaneas: aquí se ve cuál es
-                Label(phoneMode ? "Se procesa en el iPhone" : "Se procesa en la PC",
-                      systemImage: phoneMode ? "iphone" : "desktopcomputer")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(formatCount(pcMode ? engine.link.pcFrames : engine.pointCount))
-                    .font(.system(size: 34, weight: .bold, design: .monospaced))
-                Text(pcMode ? "cuadros en la PC" : "puntos")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(pcMode ? "solo captura · el 3D lo hace la PC"
-                         : (phoneMode ? "el STEP se arma en el iPhone" : "2 mm de cerca · 5 mm de lejos"))
-                    Text("\(engine.keyframeCount) fotos")
-                }
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 18) {
-                circleButton("trash", label: "Borrar") { confirmReset = true }
-                    .disabled(engine.isScanning)
-
-                Button {
-                    engine.toggleScanning()
-                } label: {
-                    ZStack {
-                        Circle().stroke(.white, lineWidth: 4).frame(width: 78, height: 78)
-                        if engine.isScanning {
-                            RoundedRectangle(cornerRadius: 6).fill(accent).frame(width: 30, height: 30)
-                        } else {
-                            Circle().fill(accent).frame(width: 62, height: 62)
-                        }
-                    }
-                }
-                .disabled(!engine.lidarAvailable)
-                .accessibilityLabel(engine.isScanning ? "Pausar escaneo" : "Iniciar escaneo")
-
-                circleButton(saving ? "hourglass" : "square.and.arrow.down", label: "Guardar") {
-                    save()
-                }
-                // en "solo captura" no hay nube fina que guardar en el iPhone: el modelo queda en la PC
-                .disabled(engine.isScanning || saving || engine.pointCount == 0 || engine.pcCapture)
-            }
-            .frame(maxWidth: .infinity)
+            modeRow
+            counterRow
+            controlsRow
 
             if phoneMode {
                 PhoneFinishButton(engine: engine)
@@ -285,37 +318,93 @@ struct ContentView: View {
                 PCFinishButton(engine: engine, link: engine.link)
             }
 
-            HStack(spacing: 24) {
-                Button {
-                    review = ReviewRequest(model: nil)
-                } label: {
-                    Label("Revisar 3D", systemImage: "rotate.3d")
-                        .font(.footnote.weight(.semibold))
-                }
-
-                Button {
-                    showScans = true
-                } label: {
-                    Label("Mis escaneos", systemImage: "folder")
-                        .font(.footnote.weight(.semibold))
-                }
-            }
+            shortcutsRow
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-        .foregroundStyle(.white)
+        .hudPanel(radius: 28)
+        .foregroundStyle(.primary)
     }
 
-    private func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.title3)
-                    .frame(width: 52, height: 52)
-                    .background(Color.white.opacity(0.12), in: Circle())
-                Text(label).font(.caption2)
+    @ViewBuilder
+    private var modeRow: some View {
+        if !engine.isScanning {
+            ProcessModePicker(engine: engine, locked: modeLocked)
+        } else {
+            // el modo se elige antes de empezar y queda fijo mientras escaneas: aquí se ve cuál es
+            Label(phoneMode ? "Se procesa en el iPhone" : "Se procesa en la PC",
+                  systemImage: phoneMode ? "iphone" : "desktopcomputer")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var counterRow: some View {
+        let count = pcMode ? engine.link.pcFrames : engine.pointCount
+        let caption = pcMode ? "Solo captura · el 3D lo hace la PC"
+            : (phoneMode ? "El STEP se arma en el iPhone" : "2 mm de cerca · 5 mm de lejos")
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(formatCount(count))
+                    .font(.largeTitle.weight(.bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: count)
+                Text(pcMode ? "cuadros en la PC" : "puntos")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Label("\(engine.keyframeCount)", systemImage: "camera.fill")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("\(engine.keyframeCount) fotos")
+            }
+            Text(caption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var controlsRow: some View {
+        HStack(alignment: .center) {
+            HUDRoundAction(title: "Borrar", symbol: "trash") { confirmReset = true }
+                .disabled(engine.isScanning)
+                .opacity(engine.isScanning ? 0 : 1)
+                .frame(maxWidth: .infinity)
+
+            RecordButton(recording: engine.isScanning) { engine.toggleScanning() }
+                .disabled(!engine.lidarAvailable)
+
+            // en "solo captura" no hay nube fina que guardar en el iPhone: el modelo queda en la PC
+            HUDRoundAction(title: saving ? "Guardando" : "Guardar",
+                           symbol: saving ? "hourglass" : "square.and.arrow.down") { save() }
+                .disabled(engine.isScanning || saving || engine.pointCount == 0 || engine.pcCapture)
+                .opacity(engine.isScanning ? 0 : 1)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var shortcutsRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                review = ReviewRequest(model: nil)
+            } label: {
+                Label("Revisar 3D", systemImage: "rotate.3d")
+                    .frame(maxWidth: .infinity)
+            }
+            Button {
+                showScans = true
+            } label: {
+                Label("Mis escaneos", systemImage: "folder.fill")
+                    .frame(maxWidth: .infinity)
             }
         }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
+        .tint(.white)
     }
 
     private func save() {
@@ -345,9 +434,11 @@ struct ContentView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation { toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation { toast = nil }
+        toastTask?.cancel()
+        withAnimation(.snappy) { toast = text }
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { withAnimation(.snappy) { toast = nil } }
         }
     }
 
@@ -362,8 +453,53 @@ struct ContentView: View {
 
 struct ARContainer: UIViewRepresentable {
     let engine: ScanEngine
-    func makeUIView(context: Context) -> ARSCNView { engine.makeView() }
-    func updateUIView(_ uiView: ARSCNView, context: Context) {}
+
+    func makeUIView(context: Context) -> UIView {
+        // (en el modo de demostración de las capturas automáticas no hay cámara: se dibuja un fondo de ejemplo)
+        if DemoMode.isOn { return DemoBackdrop() }
+        return engine.makeView()
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+// MARK: - Sin permiso de cámara / sin LiDAR
+
+/// La app necesita la cámara: se explica y se lleva a Ajustes (como hacen las apps de Apple).
+struct CameraAccessView: View {
+    var body: some View {
+        ContentUnavailableView {
+            Label("Se necesita la cámara", systemImage: "camera.fill")
+        } description: {
+            Text("Levanta usa la cámara y el LiDAR para escanear. Actívala en Ajustes › Levanta › Cámara.")
+        } actions: {
+            Button("Abrir Ajustes") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(Theme.accent)
+            .foregroundStyle(.black)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+    }
+}
+
+/// Este iPhone no tiene LiDAR: no se puede escanear, pero sí ver lo ya guardado.
+struct NoLidarCard: View {
+    var body: some View {
+        ContentUnavailableView("Este iPhone no tiene LiDAR",
+                               systemImage: "iphone.slash",
+                               description: Text("Para escanear hace falta un iPhone Pro (12 Pro o posterior). Aun así puedes ver tus escaneos y modelos."))
+            .padding(20)
+            .hudPanel(radius: 28)
+            .padding(.horizontal, 24)
+            .allowsHitTesting(false)
+    }
 }
 
 // MARK: - Ajustes
@@ -378,11 +514,14 @@ struct SettingsView: View {
                 LiveViewSection(engine: engine)
                 PCSettingsSection(engine: engine, link: engine.link)
                 Section {
+                    LabeledContent("Versión", value: "\(PCLink.ownVersion) (\(PCLink.ownBuild))")
+                } header: {
+                    Text("Acerca de")
+                } footer: {
                     Text("La app ya viene con la mejor configuración: lecturas de alta confianza a menos de 3.5 m, 2 lecturas por punto, fotos nítidas con color fijo, sin personas, borra el ruido y se pausa si no te mueves. La calidad final la hace la PC.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Conexión con la PC")
+            .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -402,7 +541,7 @@ struct ScansView: View {
     /// Armar un modelo STEP en el iPhone con las vistas de una carpeta RGBD_….
     var onStep: (URL, StepDetail) -> Void = { _, _ in }
     @State private var scans: [URL] = []
-    @State private var sizes: [String: String] = [:]
+    @State private var infos: [String: ScanInfo] = [:]
     @State private var totalBytes = 0
     @State private var pcScans: [PCLink.PCScan] = []
     @State private var pcLoaded = false
@@ -410,6 +549,7 @@ struct ScansView: View {
     @State private var confirmAll = false
     @State private var error: String?
     @State private var viewing: ViewerItem?
+    @State private var infoTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
     private let refresh = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
 
@@ -419,16 +559,55 @@ struct ScansView: View {
         let url: URL
     }
 
-    /// El STL que se puede ver en 3D: el propio archivo, o el que acompaña a un STEP (mismo nombre).
-    private func stlToView(_ url: URL) -> URL? {
+    /// Lo que se calcula de cada archivo fuera del hilo principal (medir una carpeta de fotos tarda).
+    private struct ScanInfo {
+        var size: String
+        var date: String
+        /// El STL que se puede ver en 3D: el propio archivo, o el que acompaña a un STEP (mismo nombre).
+        var stl: URL?
+    }
+
+    private enum Kind {
+        case cloud, package, step, stl, frames
+
+        var symbol: String {
+            switch self {
+            case .cloud: return "circle.grid.3x3.fill"
+            case .package: return "doc.zipper"
+            case .step: return "cube.fill"
+            case .stl: return "view.3d"
+            case .frames: return "camera.on.rectangle.fill"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .cloud: return .teal
+            case .package: return .gray
+            case .step: return Theme.accent
+            case .stl: return .blue
+            case .frames: return .indigo
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .cloud: return "Nube de puntos"
+            case .package: return "Paquete RGB-D"
+            case .step: return "STEP"
+            case .stl: return "STL"
+            case .frames: return "Vistas para crear un modelo"
+            }
+        }
+    }
+
+    private static func kind(of url: URL) -> Kind {
         switch url.pathExtension.lowercased() {
-        case "stl":
-            return url
-        case "step":
-            let stl = url.deletingPathExtension().appendingPathExtension("stl")
-            return FileManager.default.fileExists(atPath: stl.path) ? stl : nil
-        default:
-            return nil
+        case "ply": return .cloud
+        case "zip": return .package
+        case "step": return .step
+        case "stl": return .stl
+        default: return .frames          // la lista solo trae nubes, paquetes, modelos y carpetas de vistas
         }
     }
 
@@ -439,85 +618,151 @@ struct ScansView: View {
         self.onStep = onStep
     }
 
-    /// Vuelve a leer la lista y los tamaños (las carpetas de vistas se miden una sola vez, no en cada redibujado).
+    /// Vuelve a leer la lista; los tamaños y fechas se calculan aparte para que la pantalla nunca se trabe
+    /// (una carpeta con cientos de fotos tarda en medirse).
     private func reload() {
         let list = ScanStore.list()
-        var map: [String: String] = [:]
-        var total = 0
-        for u in list {
-            let b = ScanStore.bytes(u)
-            total += b
-            map[u.path] = ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)
-        }
         scans = list
-        sizes = map
-        totalBytes = total
+        infoTask?.cancel()
+        infoTask = Task {
+            let result = await Task.detached(priority: .utility) { () -> ([String: ScanInfo], Int) in
+                var map: [String: ScanInfo] = [:]
+                var total = 0
+                let relative = RelativeDateTimeFormatter()
+                relative.unitsStyle = .short
+                for u in list {
+                    if Task.isCancelled { break }
+                    let b = ScanStore.bytes(u)
+                    total += b
+                    let modified = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                    var stl: URL?
+                    switch u.pathExtension.lowercased() {
+                    case "stl":
+                        stl = u
+                    case "step":
+                        let candidate = u.deletingPathExtension().appendingPathExtension("stl")
+                        if FileManager.default.fileExists(atPath: candidate.path) { stl = candidate }
+                    default:
+                        break
+                    }
+                    map[u.path] = ScanInfo(size: ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file),
+                                           date: modified.map { relative.localizedString(for: $0, relativeTo: Date()) } ?? "",
+                                           stl: stl)
+                }
+                return (map, total)
+            }.value
+            if !Task.isCancelled {
+                infos = result.0
+                totalBytes = result.1
+            }
+        }
     }
 
-    private func scanRow(_ url: URL) -> some View {
-        let isFolder = ScanStore.isFramesFolder(url)
-        let size = sizes[url.path] ?? ""
-        return HStack(spacing: 14) {
+    private func subtitle(_ url: URL) -> String {
+        let kind = Self.kind(of: url)
+        var parts = [kind.title]
+        if let info = infos[url.path] {
+            parts.append(info.size)
+            if !info.date.isEmpty { parts.append(info.date) }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func rowLabel(_ url: URL, accessory: AnyView? = nil) -> some View {
+        let kind = Self.kind(of: url)
+        return HStack(spacing: 12) {
+            Image(systemName: kind.symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(kind.color.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.deletingPathExtension().lastPathComponent)
                     .font(.subheadline.weight(.medium))
-                Text(isFolder ? "Vistas para crear un modelo (STEP y STL) · \(size)"
-                              : "\(url.pathExtension.uppercased()) · \(size)")
-                    .font(.caption.monospaced())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(subtitle(url))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            Spacer()
-            if isFolder {
-                Menu {
+            Spacer(minLength: 0)
+            if let accessory { accessory }
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func scanRow(_ url: URL) -> some View {
+        let kind = Self.kind(of: url)
+        if kind == .frames {
+            // carpeta de vistas: al tocarla se elige con cuánto detalle crear el modelo
+            Menu {
+                Section("Crear el modelo STEP y STL") {
                     ForEach(StepDetail.allCases) { d in
                         Button(d.menuTitle) { onStep(url, d) }
                     }
-                } label: {
-                    Image(systemName: "cube.fill")
-                        .frame(width: 36, height: 36)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Crear modelo STEP y STL")
-            } else {
-                if let stl = stlToView(url) {
-                    Button {
-                        viewing = ViewerItem(url: stl)
-                    } label: {
-                        Image(systemName: "view.3d")
-                            .frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Ver en 3D")
+                Button(role: .destructive) { toDelete = url } label: {
+                    Label("Borrar", systemImage: "trash")
                 }
-                if url.pathExtension.lowercased() == "step" {
-                    Button {
-                        if !OpenInApp.shared.open(url) {
-                            error = "No hay una app que abra archivos STEP. Instala eDrawings o usa Compartir."
-                        }
-                    } label: {
-                        Image(systemName: "cube.transparent")
-                            .frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Abrir en eDrawings")
-                }
-                ShareLink(item: url) {
-                    Image(systemName: "square.and.arrow.up")
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Compartir")
-            }
-            Button(role: .destructive) {
-                toDelete = url
             } label: {
-                Image(systemName: "trash")
-                    .frame(width: 36, height: 36)
-                    .foregroundStyle(.red)
+                rowLabel(url, accessory: AnyView(
+                    Text("Crear modelo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Borrar")
+            .accessibilityLabel("Crear modelo con las vistas de \(url.deletingPathExtension().lastPathComponent)")
+        } else {
+            HStack(spacing: 4) {
+                primaryButton(url, kind: kind)
+                moreMenu(url, kind: kind)
+            }
         }
+    }
+
+    /// Lo más común al tocar el archivo: verlo en 3D si se puede, o compartirlo.
+    @ViewBuilder
+    private func primaryButton(_ url: URL, kind: Kind) -> some View {
+        if let stl = infos[url.path]?.stl ?? (kind == .stl ? url : nil) {
+            Button {
+                viewing = ViewerItem(url: stl)
+            } label: {
+                rowLabel(url, accessory: AnyView(Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityHint("Abre el modelo en 3D")
+        } else {
+            ShareLink(item: url) {
+                rowLabel(url, accessory: AnyView(Image(systemName: "square.and.arrow.up").font(.callout).foregroundStyle(.secondary)))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityHint("Compartir el archivo")
+        }
+    }
+
+    private func moreMenu(_ url: URL, kind: Kind) -> some View {
+        Menu {
+            if let stl = infos[url.path]?.stl ?? (kind == .stl ? url : nil) {
+                Button { viewing = ViewerItem(url: stl) } label: { Label("Ver en 3D", systemImage: "view.3d") }
+            }
+            if kind == .step {
+                Button {
+                    if !OpenInApp.shared.open(url) {
+                        error = "No hay una app que abra archivos STEP. Instala eDrawings o usa Compartir."
+                    }
+                } label: { Label("Abrir en eDrawings", systemImage: "cube.transparent") }
+            }
+            ShareLink(item: url) { Label("Compartir", systemImage: "square.and.arrow.up") }
+            Button(role: .destructive) { toDelete = url } label: { Label("Borrar", systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Más acciones")
     }
 
     private var pcConnected: Bool {
@@ -541,13 +786,13 @@ struct ScansView: View {
                 Color.gray.opacity(0.2)
             }
             .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {
             Image(systemName: s.icon)
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .frame(width: 56, height: 56)
-                .background(Color.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -571,11 +816,13 @@ struct ScansView: View {
                 Spacer()
                 if s.abrible {
                     Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
                 }
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(!s.abrible)
     }
 
@@ -587,8 +834,15 @@ struct ScansView: View {
                         Label("Conéctate a la PC para ver sus modelos.", systemImage: "desktopcomputer")
                             .foregroundStyle(.secondary)
                     } else if pcScans.isEmpty {
-                        Text(pcLoaded ? "La PC todavía no tiene escaneos." : "Consultando la PC…")
-                            .foregroundStyle(.secondary)
+                        if pcLoaded {
+                            Label("La PC todavía no tiene escaneos.", systemImage: "tray")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("Consultando la PC…").foregroundStyle(.secondary)
+                            }
+                        }
                     } else {
                         ForEach(pcScans) { s in
                             pcRow(s)
@@ -601,31 +855,49 @@ struct ScansView: View {
                 }
 
                 if scans.isEmpty {
-                    Text("No hay escaneos guardados en el iPhone.")
-                        .foregroundStyle(.secondary)
+                    Section {
+                        ContentUnavailableView("Sin escaneos en el iPhone",
+                                               systemImage: "tray",
+                                               description: Text("Los escaneos y modelos que guardes aquí aparecerán en esta lista."))
+                            .listRowBackground(Color.clear)
+                    }
                 } else {
                     Section {
                         ForEach(scans, id: \.self) { url in
                             scanRow(url)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) { toDelete = url } label: {
+                                        Label("Borrar", systemImage: "trash")
+                                    }
+                                }
                         }
-                        .onDelete { idx in
-                            for i in idx { remove(scans[i]) }
-                        }
+                    } header: {
+                        Text("En el iPhone")
                     } footer: {
                         Text("Ocupan \(totalText) en el iPhone. Si ya los procesaste en la PC, puedes borrarlos aquí; en la PC se conservan.")
                     }
                 }
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
                 }
             }
             .navigationTitle("Mis escaneos")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if !scans.isEmpty {
-                        Button("Borrar todos", role: .destructive) { confirmAll = true }
-                            .tint(.red)
+                        Menu {
+                            Button(role: .destructive) { confirmAll = true } label: {
+                                Label("Borrar todos…", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("Más opciones")
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -660,6 +932,7 @@ struct ScansView: View {
                 reload()
                 loadPC()
             }
+            .onDisappear { infoTask?.cancel() }
             .onReceive(refresh) { _ in
                 if pcConnected { loadPC() }
             }
@@ -693,9 +966,9 @@ struct QualityLegend: View {
             item(ScanEngine.qualityPoor, "Falta")
         }
         .font(.caption2.weight(.semibold))
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .foregroundStyle(.white)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .hudCapsule()
+        .foregroundStyle(.primary)
         .accessibilityElement(children: .combine)
     }
 
@@ -712,21 +985,33 @@ struct QualityLegend: View {
 struct PCStatusPill: View {
     @ObservedObject var link: PCLink
     let triangles: Int
+    var onTap: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(link.state.text).font(.footnote.weight(.semibold)).lineLimit(1)
-                if case .connected = link.state {
-                    Text(detail).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(iconTint)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(link.state.text).font(.footnote.weight(.semibold)).lineLimit(1)
+                    if case .connected = link.state {
+                        Text(detail).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .hudPanel(radius: 18)
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .foregroundStyle(.white)
+        .buttonStyle(PressableStyle())
+        .accessibilityHint("Abre los ajustes de conexión con la PC")
     }
 
     private var icon: String {
@@ -735,6 +1020,15 @@ struct PCStatusPill: View {
         case .connected: return "desktopcomputer"
         case .failed: return "exclamationmark.triangle.fill"
         default: return "antenna.radiowaves.left.and.right"
+        }
+    }
+
+    private var iconTint: Color {
+        if link.pcDiskFull { return .red }
+        switch link.state {
+        case .connected: return .green
+        case .failed: return .orange
+        default: return .secondary
         }
     }
 
@@ -758,15 +1052,15 @@ struct PCFinishButton: View {
 
     var body: some View {
         if link.pcProcessing {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Creando el modelo en la PC").font(.subheadline.weight(.semibold))
                     Spacer()
-                    Text(link.pcProgress.map { "\(Int($0 * 100)) %" } ?? "…")
+                    Text(percentText)
                         .font(.subheadline.monospacedDigit().weight(.bold))
                 }
-                ProgressView(value: link.pcProgress ?? 0)
-                    .tint(Color(red: 0.96, green: 0.66, blue: 0.13))
+                ProgressView(value: min(1, max(0, link.pcProgress ?? 0)))
+                    .tint(Theme.accent)
                 HStack {
                     Text(link.pcStage).lineLimit(1)
                     Spacer()
@@ -775,11 +1069,16 @@ struct PCFinishButton: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
             }
-            .padding(12)
-            .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            .padding(14)
+            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         } else {
             finishButton
         }
+    }
+
+    private var percentText: String {
+        guard let p = link.pcProgress else { return "…" }
+        return "\(Int(min(1, max(0, p)) * 100)) %"
     }
 
     private var remainingText: String {
@@ -794,11 +1093,15 @@ struct PCFinishButton: View {
             confirm = true
         } label: {
             Label("Terminar y crear el modelo en la PC", systemImage: "checkmark.circle.fill")
-                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
         }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Theme.accent)
+        .foregroundStyle(.black)
         .disabled(!link.isConnected || link.pcFrames == 0)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Terminar y crear el modelo") { engine.finishOnPC() }
@@ -821,22 +1124,39 @@ struct LiveViewSection: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            Text("Colores")
+        } footer: {
+            Text("Color real pinta cada punto con el color de la escena. Qué falta usa rojo, amarillo y verde para guiarte; también se cambia con el botón de la paleta.")
+        }
+
+        Section {
             Picker("Puntos", selection: $engine.pointStyle) {
                 ForEach(LivePointStyle.allCases) { s in
                     Text(s.title).tag(s)
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            Text("Puntos")
+        } footer: {
+            Text("Finos y Normales dibujan puntitos de tamaño fijo, como la nube de la PC (Finos es el más fino). Gruesos pinta una capa continua.")
+        }
+
+        Section {
             Picker("Fondo", selection: $engine.liveBackground) {
                 ForEach(ScanEngine.LiveBackground.allCases) { b in
                     Text(b.title).tag(b)
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
         } header: {
-            Text("Vista en vivo")
+            Text("Fondo de la cámara")
         } footer: {
-            Text("Color real pinta cada punto con el color de la escena. Qué falta usa rojo, amarillo y verde para guiarte (también se cambia con el botón de la paleta, arriba a la derecha). Puntos: Finos y Normales dibujan puntitos de tamaño fijo, como la nube de puntos de la PC (Finos es el más fino); Gruesos pinta una capa continua. Fondo: Atenuado oscurece la imagen de la cámara para que los puntos de color se distingan (con una pared clara de fondo se confunden); Negro la tapa y deja solo la nube; Normal la deja como está. Se cambia también con el botón del sol/luna, arriba.")
+            Text("Atenuado oscurece la imagen para que los puntos de color se distingan; Negro la tapa y deja solo la nube; Normal la deja como está. También se cambia con el botón del sol y la luna.")
         }
     }
 }
@@ -847,7 +1167,11 @@ struct PCSettingsSection: View {
 
     var body: some View {
         Section {
-            Text(link.state.text).font(.footnote).foregroundStyle(.secondary)
+            LabeledContent("Estado") {
+                Text(link.state.text)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(.secondary)
+            }
             TextField("Dirección manual (ej. 192.168.137.1:8765)", text: $link.manualAddress)
                 .keyboardType(.numbersAndPunctuation)
                 .textInputAutocapitalization(.never)
@@ -856,7 +1180,6 @@ struct PCSettingsSection: View {
         } header: {
             Text("Procesar en la PC")
         } footer: {
-            Text("Versión de la app: \(PCLink.ownVersion) (build \(PCLink.ownBuild)). ") +
             Text("Abre el programa Levantamiento 3D en tu PC. Funciona con el mismo Wi-Fi, con el hotspot del iPhone (también por cable USB) o con la zona con cobertura inalámbrica de Windows; no necesita internet. Si la app no encuentra la PC sola, escribe la dirección que muestra el programa.")
         }
     }
@@ -875,19 +1198,26 @@ struct AppUpdateBanner: View {
                 showHelp = true
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.app.fill").font(.title3)
+                    Image(systemName: "arrow.down.app.fill")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Hay una versión nueva en tu PC").font(.footnote.weight(.bold))
+                        Text("Hay una versión nueva en tu PC").font(.footnote.weight(.semibold))
                         Text("\(link.pcAppVersion) (build \(link.pcAppBuild)) · tienes la build \(PCLink.ownBuild)")
                             .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color(red: 0.96, green: 0.66, blue: 0.13).opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
-                .foregroundStyle(Color(red: 0.1, green: 0.07, blue: 0.02))
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .hudPanel(radius: 18)
+                .foregroundStyle(.primary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PressableStyle())
             .sheet(isPresented: $showHelp) {
                 NavigationStack {
                     List {
@@ -907,6 +1237,7 @@ struct AppUpdateBanner: View {
                     }
                 }
                 .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
             }
         }
     }
@@ -917,32 +1248,38 @@ struct AppUpdateBanner: View {
 struct RelocalizeCard: View {
     let onContinue: () -> Void
     @State private var showEscape = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                 .font(.system(size: 40, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .symbolEffect(.pulse, isActive: !reduceMotion)
             Text("Regresa al área anterior para reanudar")
                 .font(.headline)
                 .multilineTextAlignment(.center)
             Text("El iPhone perdió su ubicación. Apunta despacio a algo que ya escaneaste; seguirá solo cuando coincida.")
                 .font(.footnote)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .opacity(0.85)
             if showEscape {
                 Button("Seguir desde aquí", action: onContinue)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(.white.opacity(0.18), in: Capsule())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.regular)
+                    .tint(.white)
+                    .transition(.opacity)
             }
         }
-        .foregroundStyle(.white)
         .padding(22)
         .frame(maxWidth: 320)
-        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22))
-        .onAppear {
+        .hudPanel(radius: 28)
+        .animation(.snappy, value: showEscape)
+        .task {
             showEscape = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { showEscape = true }
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if !Task.isCancelled { showEscape = true }
         }
     }
 }

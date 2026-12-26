@@ -167,7 +167,7 @@ enum FrameCodec {
     /// Vértices de la malla en vivo que manda la PC (mundo ARKit, metros).
     static func liveMeshVertices(_ data: Data) -> [SIMD3<Float>]? {
         guard let u = unpack(data), u.kind == 10,
-              let nv = (u.header["nv"] as? NSNumber)?.intValue, nv > 0 else { return nil }
+              let nv = (u.header["nv"] as? NSNumber)?.intValue, nv > 0, nv < 50_000_000 else { return nil }
         let b = data.startIndex + u.offset
         guard data.count >= u.offset + nv * 12 else { return nil }
         var out = [SIMD3<Float>](repeating: .zero, count: nv)
@@ -183,7 +183,7 @@ enum FrameCodec {
     static func liveMeshGeometry(_ data: Data, tint: Bool, qualityColors: Data? = nil) -> SCNGeometry? {
         guard let u = unpack(data), u.kind == 10,
               let nv = (u.header["nv"] as? NSNumber)?.intValue, let nt = (u.header["nt"] as? NSNumber)?.intValue,
-              nv > 0, nt > 0 else { return nil }
+              nv > 0, nt > 0, nv < 50_000_000, nt < 100_000_000 else { return nil }
         let b = data.startIndex + u.offset
         let vEnd = b + nv * 12
         let cEnd = vEnd + nv * 3

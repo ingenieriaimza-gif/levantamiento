@@ -372,7 +372,7 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             case "preparando":
                 return "\(fecha) · la PC lo está preparando para el iPhone…"
             case "procesando":
-                let pct = Int(((progreso ?? 0) * 100).rounded())
+                let pct = Int((min(1, max(0, progreso ?? 0)) * 100).rounded())
                 return etapa.isEmpty ? "Creando el modelo… \(pct) %" : "\(pct) % · \(etapa)"
             case "escaneando":
                 return "Escaneando ahora · \(cuadros) cuadros"
@@ -395,8 +395,26 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         }
     }
 
+    // MARK: Solo para las capturas de pantalla de prueba (ver DemoMode): no se usa en la app normal.
+
+    var demoScans: [PCScan]?
+
+    func demoState(connected: Bool, frames: Int, processing: Bool, progress: Double?) {
+        lock.lock(); connectedFlag = connected; lock.unlock()
+        state = connected ? .connected("192.168.1.20:8765") : .searching
+        pcFrames = frames
+        pcProcessing = processing
+        pcProgress = progress
+        pcStage = processing ? "Fusionando la profundidad" : ""
+        pcRemaining = processing ? 340 : nil
+        pcMessage = processing ? "Creando el modelo…" : ""
+        pcFreeGB = 412
+        pcFreeHours = 9.5
+    }
+
     /// Todos los escaneos de la PC con su estado (la PC conectada es la que los guarda y los procesa).
     func fetchScans(_ done: @escaping ([PCScan]) -> Void) {
+        if let demoScans { done(demoScans); return }
         guard let base = httpBase else { done([]); return }
         URLSession.shared.dataTask(with: base.appendingPathComponent("telefono/modelos.json")) { data, _, _ in
             var out: [PCScan] = []

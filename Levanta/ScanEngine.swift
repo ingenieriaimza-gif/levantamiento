@@ -39,6 +39,12 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     }
     /// Distancia (m) a lo que apunta el centro de la pantalla; nil si no hay lectura.
     @Published var centerDistance: Float?
+    /// Indicación corta cuando el seguimiento no es bueno (iniciando, poca textura…); nil si todo va bien.
+    @Published var trackingHint: String?
+    /// La app no tiene permiso para usar la cámara (hay que activarlo en Ajustes).
+    @Published var cameraDenied = false
+    /// Calor y memoria del iPhone: si se acercan al límite, la vista previa se aligera para que la app no se cierre.
+    let health = SystemHealth()
 
     enum ColorMode: String, CaseIterable, Identifiable {
         case coverage = "Cobertura"
@@ -202,6 +208,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     private var tracking = false
     private var previewTimer: Timer?
     private var previewBusy = false
+    private var previewTick = 0                  // hilo principal: con calor o poca memoria se arma la vista más espaciada
+    /// Calor o memoria al límite: la nube del iPhone (solo vista previa) deja de crecer. Solo en `queue`.
+    private var liveFrozen = false
+    private var failureTimes: [Date] = []        // hilo principal: reinicios de la cámara tras un error
     private var lastDistanceTime: TimeInterval = 0
     // movimiento y envío a la PC (solo en `queue`)
     private var lastMotionPose: simd_float4x4?
@@ -285,6 +295,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             if self.zoneProgress != prog { self.zoneProgress = prog }
             self.voice.handle(g, enabled: self.voiceGuide)
         }
+        // menos suavizado en los bordes: los puntos son de tamaño fijo y no lo necesitan; ahorra memoria de video y calor
+        view.antialiasingMode = .multisampling2X
+        health.onLevelChange = { [weak self] level in self?.healthChanged(level) }
+        health.start()
         link.onMesh = { [weak self] data in self?.receiveLiveMesh(data) }
         link.onConnected = { [weak self] in
             guard let self else { return }
@@ -345,6 +359,12 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         if reset { queue.async { self.gaps.reset() } }
         let options: ARSession.RunOptions = reset ? [.resetTracking, .removeExistingAnchors] : []
         view.session.run(config, options: options)
+    }
+
+    /// Vuelve a encender la cámara (por ejemplo, al regresar de Ajustes después de darle permiso a la app).
+    func restartCamera() {
+        cameraDenied = false
+        startSession(reset: true)
     }
 
     // MARK: Controles
@@ -487,7 +507,12 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// Seguir escaneando aunque no se haya regresado a la zona anterior (empieza a partir de aquí).
     func resumeHere() {
         needRelocalize = false
-        queue.async { self.lostWhileScanning = false }
+        queue.async {
+            self.lostWhileScanning = false
+            // si la cámara sigue intentando reubicarse (no se regresó a la zona anterior), se empieza de nuevo desde aquí;
+            // sin esto el escaneo se quedaba esperando para siempre
+            if !self.tracking { DispatchQueue.main.async { self.startSession(reset: true) } }
+        }
     }
 
     /// ¿Lo que ve el LiDAR ahora coincide con puntos ya escaneados? (en `queue`)
@@ -499,6 +524,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         defer { CVPixelBufferUnlockBaseAddress(dm, .readOnly); CVPixelBufferUnlockBaseAddress(confMap, .readOnly) }
         guard let dBase = CVPixelBufferGetBaseAddress(dm), let cBase = CVPixelBufferGetBaseAddress(confMap) else { return false }
         let dw = CVPixelBufferGetWidth(dm), dh = CVPixelBufferGetHeight(dm)
+        guard dw > 8, dh > 8, CVPixelBufferGetWidth(confMap) >= dw, CVPixelBufferGetHeight(confMap) >= dh else { return false }
         let dRow = CVPixelBufferGetBytesPerRow(dm), cRow = CVPixelBufferGetBytesPerRow(confMap)
         let K = frame.camera.intrinsics
         let img = frame.camera.imageResolution
@@ -554,7 +580,20 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         return archiveKey[ka] != nil
     }
 
+    /// ¿La posición y la cámara del cuadro son números válidos? Un solo NaN en la posición hace que Swift cierre la app
+    /// al convertirlo a entero (llave del vóxel); con este filtro ese cuadro simplemente se salta.
+    private static func frameIsSane(_ frame: ARFrame) -> Bool {
+        func finite(_ v: SIMD4<Float>) -> Bool { v.x.isFinite && v.y.isFinite && v.z.isFinite && v.w.isFinite }
+        let t = frame.camera.transform
+        guard finite(t.columns.0), finite(t.columns.1), finite(t.columns.2), finite(t.columns.3) else { return false }
+        let k = frame.camera.intrinsics
+        let r = frame.camera.imageResolution
+        return k[0][0].isFinite && k[0][0] > 1 && k[1][1].isFinite && k[1][1] > 1
+            && k[2][0].isFinite && k[2][1].isFinite && r.width > 1 && r.height > 1
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard Self.frameIsSane(frame) else { return }
         if usingHiRes { checkHiRes(frame) }
         if frame.timestamp - lastDistanceTime >= 0.25 {
             lastDistanceTime = frame.timestamp
@@ -877,20 +916,31 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let ok: Bool
-        let text: String
+        let text: String          // corto: cabe en la cápsula de arriba
+        var hint: String?         // la indicación completa, en un aviso aparte
         switch camera.trackingState {
         case .normal:
-            ok = true; text = "Seguimiento estable"
+            ok = true; text = "Estable"
         case .notAvailable:
-            ok = false; text = "Seguimiento no disponible"
+            ok = false; text = "Sin seguimiento"
+            hint = "El seguimiento no está disponible. Mueve el iPhone despacio."
         case .limited(let reason):
             ok = false
             switch reason {
-            case .initializing: text = "Iniciando: mueve el iPhone despacio"
-            case .excessiveMotion: text = "Muy rápido: más despacio"
-            case .insufficientFeatures: text = "Poca textura: apunta a otra zona"
-            case .relocalizing: text = "Reubicando…"
-            @unknown default: text = "Seguimiento limitado"
+            case .initializing:
+                text = "Iniciando…"
+                hint = "Mueve el iPhone despacio para empezar."
+            case .excessiveMotion:
+                text = "Muy rápido"
+                hint = "Más despacio: se está perdiendo el seguimiento."
+            case .insufficientFeatures:
+                text = "Poca textura"
+                hint = "Apunta a una zona con más detalle."
+            case .relocalizing:
+                text = "Reubicando…"
+                hint = "Apunta a algo que ya escaneaste."
+            @unknown default:
+                text = "Limitado"
             }
         }
         tracking = ok
@@ -903,12 +953,53 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         DispatchQueue.main.async {
             self.trackingOK = ok
             self.trackingText = text
+            self.trackingHint = hint
         }
     }
 
-    func session(_ session: ARSession, didFailWithError error: Error) {
+    // MARK: Interrupciones y errores de la cámara
+
+    /// Tras una interrupción (llamada, otra app) se intenta volver al mismo origen; si el iPhone regresa al lugar donde
+    /// estaba, el escaneo sigue alineado con lo que ya tenía.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        if scanning && sums.count > 2000 && !lostWhileScanning {
+            lostWhileScanning = true
+            DispatchQueue.main.async { self.needRelocalize = true }
+        }
         DispatchQueue.main.async {
-            self.statusMessage = "Error de AR: \(error.localizedDescription)"
+            self.trackingOK = false
+            self.trackingText = "En pausa"
+            self.trackingHint = "La cámara se pausó (llamada u otra app)."
+        }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async { self.trackingHint = nil }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        let code = (error as? ARError)?.code
+        DispatchQueue.main.async {
+            if code == .cameraUnauthorized {
+                self.cameraDenied = true
+                return
+            }
+            // sin esto, tras un error la imagen se quedaba congelada: se vuelve a encender la cámara (máximo 3 veces por minuto)
+            let now = Date()
+            self.failureTimes = self.failureTimes.filter { now.timeIntervalSince($0) < 60 } + [now]
+            let attempt = self.failureTimes.count
+            if attempt <= 3 {
+                self.trackingOK = false
+                self.trackingText = "Reiniciando…"
+                self.trackingHint = "La cámara tuvo un problema; se está reiniciando."
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    self.startSession(reset: attempt > 1)
+                }
+            } else {
+                self.statusMessage = "La cámara dejó de responder. Cierra la app y vuelve a abrirla. (\(error.localizedDescription))"
+            }
         }
     }
 
@@ -940,10 +1031,13 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
         let dw = CVPixelBufferGetWidth(depthMap)
         let dh = CVPixelBufferGetHeight(depthMap)
+        // la confianza debe tener el mismo tamaño que la profundidad (así lo entrega ARKit); si no, no se lee fuera de la memoria
+        guard dw > 2, dh > 2, CVPixelBufferGetWidth(confMap) >= dw, CVPixelBufferGetHeight(confMap) >= dh else { return FrameStats() }
         let dRow = CVPixelBufferGetBytesPerRow(depthMap)
         let cRow = CVPixelBufferGetBytesPerRow(confMap)
         let imgW = CVPixelBufferGetWidthOfPlane(image, 0)
         let imgH = CVPixelBufferGetHeightOfPlane(image, 0)
+        guard imgW > 1, imgH > 1 else { return FrameStats() }
         let yRow = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
         let uvRow = CVPixelBufferGetBytesPerRowOfPlane(image, 1)
 
@@ -981,9 +1075,9 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                 radius *= 0.6
             }
         }
-        if sums.count >= maxVoxels {
-            // la nube del iPhone es solo vista previa: se deja de crecer, pero el escaneo sigue
-            // (fotos y profundidad se siguen mandando a la PC y guardando para procesar)
+        if sums.count >= maxVoxels || liveFrozen {
+            // la nube del iPhone es solo vista previa: se deja de crecer (lleno, o calor / memoria al límite),
+            // pero el escaneo sigue (fotos y profundidad se siguen mandando a la PC y guardando para procesar)
             return FrameStats()
         }
         var st = FrameStats()
@@ -1025,7 +1119,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                 let fxv = (p.x * inv).rounded(.down)
                 let fyv = (p.y * inv).rounded(.down)
                 let fzv = (p.z * inv).rounded(.down)
-                if abs(fxv) > limit || abs(fyv) > limit || abs(fzv) > limit { continue }
+                // (escrito así para que un NaN también se descarte: con NaN, `abs(x) > limit` es falso y Int64(NaN) cierra la app)
+                if !(abs(fxv) <= limit && abs(fyv) <= limit && abs(fzv) <= limit) { continue }
                 let key = ((Int64(fxv) + half) << 42) | ((Int64(fyv) + half) << 21) | (Int64(fzv) + half)
 
                 // Color desde la imagen YCbCr (BT.601, rango completo)
@@ -1193,7 +1288,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                        dRow: Int, cRow: Int, fx: Float, fy: Float, cx: Float, cy: Float,
                        T: simd_float4x4, mask: [Bool]?) {
         let n = sums.count
-        guard n > 0 else { return }
+        guard n > 0, dw > 2, dh > 2 else { return }
         // profundidad confiable de este cuadro y su mínimo en 3×3 (protege bordes y piezas delgadas)
         var depth = [Float](repeating: 0, count: dw * dh)
         for v in 0..<dh {
@@ -1229,7 +1324,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         var idx = carveCursor
         for _ in 0..<span {
             let c = counts[idx]
-            let p = sums[idx] / Float(c)
+            let p = sums[idx] / Float(max(1, c))
             let q = inv * SIMD4<Float>(p.x, p.y, p.z, 1)
             let z = -q.z
             if z > 0.15 {
@@ -1308,16 +1403,43 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         shadeNode.geometry?.firstMaterial?.transparency = shade
     }
 
+    /// El calor o la poca memoria ya no dejan que la vista en vivo se trabe: se arma menos seguido y con menos puntos.
+    func healthChanged(_ level: SystemHealth.Level) {
+        sceneView?.preferredFramesPerSecond = level == .normal ? 60 : 30
+        queue.async {
+            self.liveFrozen = level == .critical
+            if level == .critical { self.shedMemory() }
+        }
+    }
+
+    /// Memoria al límite (en `queue`): se suelta lo que más pesa y es solo vista previa. Las fotos y la profundidad
+    /// que se guardan o se mandan a la PC no se tocan, así que el modelo final no pierde nada.
+    private func shedMemory() {
+        fineKeyToIndex = [:]
+        fineSums = []
+        fineColorSums = []
+        fineCounts = []
+        DispatchQueue.main.async {
+            self.lastLiveMesh = nil
+            self.lastLiveMeshTime = nil
+        }
+    }
+
     private func refreshPreview() {
+        previewTick &+= 1
+        let level = health.level
+        if level == .caution && previewTick % 2 != 0 { return }
+        if level == .critical && previewTick % 4 != 0 { return }
         guard !previewBusy else { return }
         previewBusy = true
         let show = showCloud
         let mode = colorMode
         let style = pointStyle
+        let cap = level == .normal ? 900_000 : (level == .caution ? 450_000 : 150_000)
         queue.async {
             let minObs = self.activeMinObs
             let total = self.counts.reduce(0) { $0 + ($1 >= minObs ? 1 : 0) } + self.archivedPoints
-            let geometry = show ? self.buildGeometry(mode: mode, maxPoints: 900_000,
+            let geometry = show ? self.buildGeometry(mode: mode, maxPoints: cap,
                                                      pointSize: 3, maxRadius: 3, overlay: true,
                                                      style: style) : nil
             DispatchQueue.main.async {
@@ -1643,6 +1765,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         guard let base = CVPixelBufferGetBaseAddress(map) else { return nil }
         let w = CVPixelBufferGetWidth(map)
         let h = CVPixelBufferGetHeight(map)
+        guard w >= 8, h >= 8 else { return nil }
         let row = CVPixelBufferGetBytesPerRow(map)
         var values: [Float] = []
         values.reserveCapacity(25)

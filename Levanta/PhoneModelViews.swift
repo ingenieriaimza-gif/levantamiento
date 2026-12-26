@@ -2,8 +2,6 @@ import SwiftUI
 import SceneKit
 import simd
 
-private let stepAccent = Color(red: 0.96, green: 0.66, blue: 0.13)
-
 // MARK: - Selector: dónde se procesa
 
 /// "Procesar en: PC | iPhone". Solo se puede cambiar antes de empezar un escaneo.
@@ -11,20 +9,24 @@ struct ProcessModePicker: View {
     @ObservedObject var engine: ScanEngine
     let locked: Bool
 
+    private var caption: String {
+        if locked { return "El modo queda fijo mientras haya un escaneo. Para cambiarlo, bórralo primero (papelera)." }
+        return engine.processMode == .pc
+            ? "La PC arma el modelo con fotos, Navisworks y SolidWorks."
+            : "El iPhone arma un modelo STEP (y STL para SolidWorks) y lo compartes por WhatsApp. Ideal para zonas pequeñas."
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
-            Picker("Procesar en", selection: $engine.processMode) {
+        VStack(spacing: 8) {
+            Picker("Procesar", selection: $engine.processMode) {
                 Text("Procesar en la PC").tag(ProcessMode.pc)
                 Text("Procesar en el iPhone").tag(ProcessMode.phone)
             }
             .pickerStyle(.segmented)
             .disabled(locked)
-            Text(locked
-                 ? "El modo queda fijo en cuanto hay un escaneo. Para cambiarlo, borra primero el escaneo actual (papelera)."
-                 : (engine.processMode == .pc
-                    ? "La PC arma el modelo con fotos, Navisworks y SolidWorks."
-                    : "El iPhone arma un modelo STEP (y STL para SolidWorks) y lo compartes por WhatsApp. Ideal para zonas pequeñas."))
-                .font(.caption2)
+            .sensoryFeedback(.selection, trigger: engine.processMode)
+            Text(caption)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -43,11 +45,15 @@ struct PhoneFinishButton: View {
             confirm = true
         } label: {
             Label("Terminar y crear el STEP en el iPhone", systemImage: "cube.fill")
-                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
         }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Theme.accent)
+        .foregroundStyle(.black)
         .disabled(engine.keyframeCount < 3 || engine.modeler.isRunning)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
             ForEach(StepDetail.allCases) { d in
@@ -74,6 +80,7 @@ struct PhoneModelHost: View {
                 get: { modeler.phase != .idle },
                 set: { shown in if !shown { modeler.dismiss() } })) {
                 PhoneModelSheet(modeler: modeler)
+                    .presentationDragIndicator(.visible)
             }
             .onChange(of: modeler.phase) { _, newPhase in
                 if newPhase == .idle { onClosed() }
@@ -106,6 +113,8 @@ struct PhoneModelSheet: View {
             }
         }
         .interactiveDismissDisabled(modeler.phase == .running)
+        .sensoryFeedback(.success, trigger: modeler.phase) { _, new in new == .done }
+        .sensoryFeedback(.error, trigger: modeler.phase) { _, new in new == .failed }
         .alert("No hay una app para abrir STEP", isPresented: $noAppForStep) {
             Button("Entendido", role: .cancel) {}
         } message: {
@@ -113,33 +122,39 @@ struct PhoneModelSheet: View {
         }
     }
 
+    private var progressValue: Double { min(1, max(0, modeler.progress)) }
+
     // Armando el modelo
     private var runningView: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             Spacer()
             Image(systemName: "cube.transparent")
-                .font(.system(size: 54))
-                .foregroundStyle(stepAccent)
-            Text("Creando el modelo en el iPhone")
-                .font(.headline)
-            VStack(spacing: 8) {
-                ProgressView(value: min(1, max(0, modeler.progress)))
-                    .tint(stepAccent)
-                HStack {
-                    Text(modeler.stage).lineLimit(2)
-                    Spacer()
-                    Text("\(Int(min(1, max(0, modeler.progress)) * 100)) %")
-                        .font(.body.monospacedDigit().weight(.bold))
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 56, weight: .light))
+                .foregroundStyle(Theme.accent)
+                .symbolEffect(.pulse)
+            VStack(spacing: 6) {
+                Text("Creando el modelo en el iPhone")
+                    .font(.title3.weight(.semibold))
+                Text(modeler.stage)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
-            .padding(.horizontal, 24)
+            VStack(spacing: 8) {
+                ProgressView(value: progressValue)
+                    .tint(Theme.accent)
+                Text("\(Int(progressValue * 100)) %")
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .padding(.horizontal, 32)
             Text("Deja la app abierta y el iPhone encendido hasta que termine. Si el escaneo es muy grande conviene hacerlo en la PC.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 32)
             Spacer()
             Button(role: .destructive) {
                 modeler.cancel()
@@ -147,6 +162,8 @@ struct PhoneModelSheet: View {
                 Text("Cancelar").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
@@ -154,69 +171,45 @@ struct PhoneModelSheet: View {
 
     // Terminado: vista previa y compartir
     private var doneView: some View {
-        ScrollView {
-            VStack(spacing: 0) {
+        Form {
+            if let out = modeler.output {
                 if let mesh = modeler.preview {
-                    MeshPreview(mesh: mesh)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 260)
-                }
-                if let out = modeler.output {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(out.stepURL.deletingPathExtension().lastPathComponent)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Group {
-                            row("Caras", countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
-                            row("Archivo STEP", sizeText(out.bytes))
-                            if out.stlURL != nil { row("Archivo STL", sizeText(out.stlBytes)) }
-                            row("Tamaño", out.dimensions)
-                            row("Precisión del vóxel", String(format: "%.1f mm", out.voxelMM))
-                        }
-                        Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones): sirve para ver, medir y como referencia en CAD.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button {
-                            if !OpenInApp.shared.open(out.stepURL) { noAppForStep = true }
-                        } label: {
-                            Label("Abrir el STEP en eDrawings", systemImage: "cube.transparent")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(stepAccent)
-                        .foregroundStyle(.black)
-                        ShareLink(item: out.stepURL) {
-                            Label("Compartir STEP (WhatsApp, Archivos, correo…)", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(stepAccent)
-                        if let stl = out.stlURL {
-                            ShareLink(item: stl) {
-                                Label("Compartir STL (para SolidWorks)", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 6)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(stepAccent)
-                            Text("SolidWorks tarda en abrir un STEP con muchas caras (cada triángulo es una cara). Para SolidWorks usa el STL: abre en segundos. Archivo › Abrir › tipo STL › Opciones › importar como malla, en milímetros.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Text("«Abrir el STEP en eDrawings» muestra la lista de apps que abren STEP: toca eDrawings (si abre pero no dibuja el modelo, usa la vista de arriba o el botón «Ver en 3D» de Mis escaneos). En «Compartir» elige WhatsApp. Los archivos también quedan en la app Archivos › Levanta › Escaneos.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Section {
+                        MeshPreview(mesh: mesh)
+                            .frame(height: 260)
+                            .listRowInsets(EdgeInsets())
                     }
-                    .padding(16)
+                }
+                Section {
+                    LabeledContent("Archivo", value: out.stepURL.deletingPathExtension().lastPathComponent)
+                    LabeledContent("Caras", value: countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
+                    LabeledContent("Archivo STEP", value: sizeText(out.bytes))
+                    if out.stlURL != nil { LabeledContent("Archivo STL", value: sizeText(out.stlBytes)) }
+                    LabeledContent("Tamaño", value: out.dimensions)
+                    LabeledContent("Precisión del vóxel", value: String(format: "%.1f mm", out.voxelMM))
+                } header: {
+                    Text("Modelo")
+                } footer: {
+                    Text("Es una superficie de caras planas tomada del escaneo (no un sólido con operaciones): sirve para ver, medir y como referencia en CAD.")
+                }
+                Section {
+                    Button {
+                        if !OpenInApp.shared.open(out.stepURL) { noAppForStep = true }
+                    } label: {
+                        Label("Abrir el STEP en eDrawings", systemImage: "cube.transparent")
+                    }
+                    ShareLink(item: out.stepURL) {
+                        Label("Compartir STEP (WhatsApp, Archivos…)", systemImage: "square.and.arrow.up")
+                    }
+                    if let stl = out.stlURL {
+                        ShareLink(item: stl) {
+                            Label("Compartir STL (para SolidWorks)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } header: {
+                    Text("Abrir y compartir")
+                } footer: {
+                    Text("SolidWorks tarda en abrir un STEP con muchas caras (cada triángulo es una cara): para SolidWorks usa el STL, que abre en segundos (Archivo › Abrir › tipo STL › Opciones › malla, en milímetros). Si eDrawings abre el archivo pero no dibuja el modelo, usa la vista de arriba o «Ver en 3D» en Mis escaneos. Los archivos también quedan en la app Archivos › Levanta › Escaneos.")
                 }
             }
         }
@@ -224,15 +217,6 @@ struct PhoneModelSheet: View {
 
     private func sizeText(_ bytes: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).multilineTextAlignment(.trailing)
-        }
-        .font(.footnote)
     }
 
     private func countText(_ n: Int) -> String {
@@ -243,20 +227,9 @@ struct PhoneModelSheet: View {
 
     // Error
     private var failedView: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 46))
-                .foregroundStyle(.orange)
-            Text("No se pudo crear el modelo")
-                .font(.headline)
-            Text(modeler.errorText ?? "Error desconocido.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-            Spacer()
-        }
+        ContentUnavailableView("No se pudo crear el modelo",
+                               systemImage: "exclamationmark.triangle.fill",
+                               description: Text(modeler.errorText ?? "Error desconocido."))
     }
 }
 
@@ -338,22 +311,11 @@ struct StlViewerSheet: View {
                     MeshPreview(mesh: mesh)
                         .ignoresSafeArea(edges: .bottom)
                 } else if failed {
-                    VStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.largeTitle)
-                        Text("No se pudo abrir el modelo.")
-                            .font(.headline)
-                        Text("El archivo STL puede estar incompleto. Vuelve a crear el modelo desde las vistas.")
-                            .font(.footnote)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 32)
-                    }
-                    .foregroundStyle(.white)
+                    ContentUnavailableView("No se pudo abrir el modelo",
+                                           systemImage: "exclamationmark.triangle",
+                                           description: Text("El archivo STL puede estar incompleto. Vuelve a crear el modelo desde las vistas."))
                 } else {
                     ProgressView("Abriendo el modelo…")
-                        .tint(.white)
-                        .foregroundStyle(.white)
                 }
             }
             .navigationTitle(url.deletingPathExtension().lastPathComponent)
@@ -365,13 +327,16 @@ struct StlViewerSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if mesh != nil {
-                    Text(info + "\nGíralo con un dedo · acerca con dos dedos")
-                        .font(.caption.monospaced())
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(.black.opacity(0.45))
+                    VStack(spacing: 2) {
+                        Text(info).font(.footnote.weight(.medium)).monospacedDigit()
+                        Text("Gíralo con un dedo · acerca con dos dedos")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
                 }
             }
         }
@@ -386,7 +351,8 @@ struct StlViewerSheet: View {
     }
 }
 
-/// Modelo girable con el dedo.
+/// Modelo girable con el dedo. La geometría de SceneKit se arma fuera del hilo principal (con cientos de miles de
+/// triángulos tardaba lo suficiente para que la pantalla se trabara al abrirlo).
 struct MeshPreview: UIViewRepresentable {
     let mesh: TriMesh
 
@@ -396,24 +362,29 @@ struct MeshPreview: UIViewRepresentable {
         view.autoenablesDefaultLighting = true
         view.allowsCameraControl = true
         view.antialiasingMode = .multisampling4X
-        let scene = SCNScene()
-        view.scene = scene
-        if let geo = MeshGeometry.geometry(mesh), let b = mesh.bounds {
-            let center = (b.lo + b.hi) * 0.5
-            let extent = b.hi - b.lo
-            let radius = max(Float(0.1), simd_length(extent) * 0.5)
-            let node = SCNNode(geometry: geo)
-            node.position = SCNVector3(-center.x, -center.y, -center.z)
-            scene.rootNode.addChildNode(node)
-            let camera = SCNCamera()
-            camera.zNear = Double(radius) * 0.01
-            camera.zFar = Double(radius) * 30
-            let cameraNode = SCNNode()
-            cameraNode.camera = camera
-            cameraNode.position = SCNVector3(radius * 0.9, radius * 0.7, radius * 2.2)
-            cameraNode.look(at: SCNVector3(0, 0, 0))
-            scene.rootNode.addChildNode(cameraNode)
-            view.pointOfView = cameraNode
+        view.scene = SCNScene()
+        let mesh = self.mesh
+        Task.detached(priority: .userInitiated) { [weak view] in
+            let geometry = MeshGeometry.geometry(mesh)
+            let bounds = mesh.bounds
+            await MainActor.run {
+                guard let view, let geometry, let b = bounds, let scene = view.scene else { return }
+                let center = (b.lo + b.hi) * 0.5
+                let extent = b.hi - b.lo
+                let radius = max(Float(0.1), simd_length(extent) * 0.5)
+                let node = SCNNode(geometry: geometry)
+                node.position = SCNVector3(-center.x, -center.y, -center.z)
+                scene.rootNode.addChildNode(node)
+                let camera = SCNCamera()
+                camera.zNear = Double(radius) * 0.01
+                camera.zFar = Double(radius) * 30
+                let cameraNode = SCNNode()
+                cameraNode.camera = camera
+                cameraNode.position = SCNVector3(radius * 0.9, radius * 0.7, radius * 2.2)
+                cameraNode.look(at: SCNVector3(0, 0, 0))
+                scene.rootNode.addChildNode(cameraNode)
+                view.pointOfView = cameraNode
+            }
         }
         return view
     }

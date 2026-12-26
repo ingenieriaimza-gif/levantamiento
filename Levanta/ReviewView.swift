@@ -58,23 +58,18 @@ struct ReviewView: View {
                                 cameraToken: cameraToken, points: pickPoints, measure: measure)
                     .ignoresSafeArea()
             } else if loading == nil && !isPhoto {
-                VStack(spacing: 8) {
-                    Image(systemName: "cube.transparent").font(.largeTitle)
-                    Text("Todavía no hay nada que revisar.")
-                    Text("Escanea con la PC conectada; al terminar, aquí aparece el modelo final.")
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                .foregroundStyle(.white)
-                .padding(32)
+                ContentUnavailableView("Todavía no hay nada que revisar",
+                                       systemImage: "cube.transparent",
+                                       description: Text("Escanea con la PC conectada; al terminar, aquí aparece el modelo final."))
             }
 
             if let loading {
                 VStack(spacing: 10) {
-                    ProgressView().tint(.white)
-                    Text(loading).font(.footnote).foregroundStyle(.white)
+                    ProgressView()
+                    Text(loading).font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(18)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .hudPanel(radius: 20)
             }
 
             VStack(spacing: 10) {
@@ -93,16 +88,24 @@ struct ReviewView: View {
                     } label: {
                         Label("Medir", systemImage: "ruler")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(measuring ? AnyShapeStyle(Color(red: 0.96, green: 0.66, blue: 0.13))
-                                                  : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
-                            .foregroundStyle(measuring ? Color.black : Color.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .background(measuring ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.regularMaterial),
+                                        in: Capsule(style: .continuous))
+                            .overlay(Capsule(style: .continuous)
+                                .strokeBorder(Color.white.opacity(measuring ? 0 : 0.10), lineWidth: 0.5))
+                            .foregroundStyle(measuring ? Color.black : Color.primary)
                     }
+                    .buttonStyle(PressableStyle())
                     .disabled(content == nil && !isPhoto)
+                    .sensoryFeedback(.selection, trigger: measuring)
                     Button("Cerrar") { dismiss() }
                         .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .hudCapsule()
+                        .buttonStyle(PressableStyle())
+                        .foregroundStyle(.primary)
                 }
 
                 Spacer()
@@ -112,7 +115,7 @@ struct ReviewView: View {
                         .font(.caption)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        .hudPanel(radius: 18)
                         .allowsHitTesting(false)
                 } else if measuring {
                     MeasurePanel(measure: measure, onDone: { measuring = false; measure.active = false })
@@ -183,8 +186,10 @@ struct ReviewView: View {
                 Image(systemName: "chevron.down").font(.caption2)
             }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .hudCapsule()
+            .foregroundStyle(.primary)
         }
     }
 
@@ -270,7 +275,7 @@ struct ReviewView: View {
             if id == loadID { finalMeasure.load(list) }
         }
         link.downloadModel(m, progress: { p in
-            if id == loadID, p < 1 { loading = "Descargando el modelo final… \(Int(p * 100)) %" }
+            if id == loadID, p < 1 { loading = "Descargando el modelo final… \(Int(min(1, max(0, p)) * 100)) %" }
         }, done: { url in
             guard id == loadID else { return }
             guard let url else {
@@ -330,12 +335,13 @@ struct ReviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Ancho × Largo × Alto").font(.caption).foregroundStyle(.secondary)
             Text(String(format: "%.2f × %.2f × %.2f m", size.x, size.z, size.y))
-                .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
             Text(sourceNote).font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .hudPanel(radius: 18)
     }
 
     private var sourceNote: String {
@@ -354,8 +360,11 @@ struct ReviewView: View {
     private func cameraButton(_ title: String, _ cam: ReviewCamera) -> some View {
         Button(title) { view = cam; cameraToken += 1 }
             .font(.footnote.weight(.semibold))
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(view == cam ? Color.white.opacity(0.28) : Color.white.opacity(0.1), in: Capsule())
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .background(view == cam ? Color.white.opacity(0.28) : Color.white.opacity(0.1), in: Capsule(style: .continuous))
+            .buttonStyle(PressableStyle())
+            .sensoryFeedback(.selection, trigger: view)
     }
 }
 

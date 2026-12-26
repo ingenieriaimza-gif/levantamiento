@@ -1,0 +1,251 @@
+import SwiftUI
+import UIKit
+import simd
+
+/// Modo de demostración para las capturas de pantalla automáticas (el simulador de GitHub no tiene cámara ni LiDAR):
+/// cada pantalla se llena con datos de ejemplo sobre un fondo que imita la cámara. Solo se activa con el argumento de
+/// arranque `-levanta-demo <pantalla>`; en la app normal no hace nada.
+enum DemoMode {
+    static let scene: String? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-levanta-demo"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }()
+
+    static var isOn: Bool { scene != nil }
+
+    /// STL de ejemplo (una pequeña estructura con tuberías) para probar el visor 3D.
+    static var sampleSTL: URL {
+        let dir = (try? ScanStore.folder()) ?? FileManager.default.temporaryDirectory
+        return dir.appendingPathComponent("Escaneo_2026-12-26_10-42-11_normal.stl")
+    }
+
+    // MARK: Datos de ejemplo por pantalla
+
+    static func prepare(scene: String, engine: ScanEngine) {
+        prepareFiles()
+        let link = engine.link
+        engine.trackingOK = true
+        engine.trackingText = "Estable"
+        engine.centerDistance = 1.2
+        link.demoState(connected: true, frames: 0, processing: false, progress: nil)
+        link.demoScans = pcScans()
+
+        switch scene {
+        case "escaneando":
+            engine.processMode = .pc
+            engine.pcCapture = true
+            engine.isScanning = true
+            engine.keyframeCount = 182
+            engine.centerDistance = 2.1
+            engine.tooFast = true
+            engine.guide = ScanGuide(kind: .closer, text: "Acércate: estás a 2.1 m · a menos de 1.5 m sale exacto")
+            link.demoState(connected: true, frames: 1184, processing: false, progress: nil)
+        case "escaneando-iphone":
+            engine.processMode = .phone
+            engine.isScanning = true
+            engine.pointCount = 640_000
+            engine.keyframeCount = 96
+            engine.personInView = true
+            engine.holdingStill = true
+            engine.guide = ScanGuide(kind: .ok, text: "Esta vista 72 % · buena distancia, muévete despacio")
+        case "reposo-iphone":
+            engine.processMode = .phone
+            engine.pointCount = 640_000
+            engine.keyframeCount = 96
+        case "cobertura":
+            engine.processMode = .phone
+            engine.colorMode = .coverage
+            engine.isScanning = true
+            engine.pointCount = 1_240_000
+            engine.keyframeCount = 182
+            engine.guide = ScanGuide(kind: .gap, text: "Falta escanear el piso, a la derecha, a unos 2 m")
+        case "procesando-pc":
+            engine.processMode = .pc
+            engine.pcCapture = true
+            engine.keyframeCount = 240
+            link.demoState(connected: true, frames: 2410, processing: true, progress: 0.42)
+        case "calor":
+            engine.processMode = .pc
+            engine.pcCapture = true
+            engine.isScanning = true
+            engine.keyframeCount = 182
+            link.demoState(connected: true, frames: 1184, processing: false, progress: nil)
+            engine.health.demoNotice("El iPhone está caliente: se aligeró la vista en vivo para que no se trabe.",
+                                     symbol: "thermometer.sun.fill", critical: false)
+        case "reubicar":
+            engine.processMode = .phone
+            engine.isScanning = true
+            engine.pointCount = 910_000
+            engine.keyframeCount = 130
+            engine.needRelocalize = true
+        case "aviso":
+            engine.processMode = .phone
+            engine.statusMessage = "El iPhone casi no tiene espacio: ya no se guardan más vistas para el STEP. Termina el escaneo o libera espacio."
+            engine.trackingOK = false
+            engine.trackingText = "Iniciando…"
+            engine.trackingHint = "Mueve el iPhone despacio para empezar."
+        case "sin-camara":
+            engine.cameraDenied = true
+        default:
+            break
+        }
+    }
+
+    private static func pcScans() -> [PCLink.PCScan] {
+        [
+            PCLink.PCScan(carpeta: "2026-12-26_09-10-33", nombre: "Skid compresor", fecha: "26 dic, 09:10", estado: "listo",
+                          cuadros: 2410, mb: 84, version: 3, progreso: nil, etapa: "", motivo: "",
+                          miniatura: false, abrible: true, foto: true),
+            PCLink.PCScan(carpeta: "2026-12-25_16-02-10", nombre: "Cuarto de bombas", fecha: "25 dic, 16:02", estado: "procesando",
+                          cuadros: 1830, mb: 0, version: 1, progreso: 0.58, etapa: "Fusionando la profundidad", motivo: "",
+                          miniatura: false, abrible: false, foto: false)
+        ]
+    }
+
+    // MARK: Archivos de ejemplo en "Mis escaneos"
+
+    private static func prepareFiles() {
+        guard let dir = try? ScanStore.folder() else { return }
+        let fm = FileManager.default
+        func write(_ name: String, bytes: Int) {
+            let url = dir.appendingPathComponent(name)
+            if !fm.fileExists(atPath: url.path) { try? Data(count: bytes).write(to: url) }
+        }
+        write("Escaneo_2026-12-26_10-42-11.ply", bytes: 24_800_000)
+        write("Escaneo_2026-12-25_16-05-40.zip", bytes: 61_400_000)
+        write("Escaneo_2026-12-26_10-42-11_normal.step", bytes: 9_300_000)
+        let stl = sampleSTL
+        if !fm.fileExists(atPath: stl.path) { writeSTL(sampleTriangles(), to: stl) }
+        let frames = dir.appendingPathComponent("RGBD_2026-12-26_09-15-02", isDirectory: true)
+        if !fm.fileExists(atPath: frames.path) {
+            try? fm.createDirectory(at: frames, withIntermediateDirectories: true)
+            try? Data("{}".utf8).write(to: frames.appendingPathComponent("meta.json"))
+            for i in 0..<40 { try? Data(count: 300_000).write(to: frames.appendingPathComponent("vista_\(i).jpg")) }
+        }
+    }
+
+    // MARK: Malla de ejemplo (STL)
+
+    private static func sampleTriangles() -> [SIMD3<Float>] {
+        var t: [SIMD3<Float>] = []
+        addBox(center: SIMD3(0, 0.05, 0), half: SIMD3(1.0, 0.05, 0.6), into: &t)
+        addCylinder(from: SIMD3(-0.9, 0.35, -0.3), to: SIMD3(0.9, 0.35, -0.3), radius: 0.12, into: &t)
+        addCylinder(from: SIMD3(-0.9, 0.65, 0.1), to: SIMD3(0.9, 0.65, 0.1), radius: 0.08, into: &t)
+        addCylinder(from: SIMD3(-0.5, 0.1, 0.35), to: SIMD3(-0.5, 0.95, 0.35), radius: 0.06, into: &t)
+        addCylinder(from: SIMD3(0.5, 0.1, 0.35), to: SIMD3(0.5, 0.95, 0.35), radius: 0.06, into: &t)
+        addCylinder(from: SIMD3(-0.4, 0.5, 0.45), to: SIMD3(0.7, 0.5, 0.45), radius: 0.2, into: &t)
+        return t
+    }
+
+    private static func addBox(center c: SIMD3<Float>, half h: SIMD3<Float>, into t: inout [SIMD3<Float>]) {
+        let signs: [SIMD3<Float>] = [SIMD3(-1, -1, -1), SIMD3(1, -1, -1), SIMD3(1, 1, -1), SIMD3(-1, 1, -1),
+                                     SIMD3(-1, -1, 1), SIMD3(1, -1, 1), SIMD3(1, 1, 1), SIMD3(-1, 1, 1)]
+        let p = signs.map { c + $0 * h }
+        let quads: [[Int]] = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]]
+        for q in quads {
+            t += [p[q[0]], p[q[1]], p[q[2]], p[q[0]], p[q[2]], p[q[3]]]
+        }
+    }
+
+    private static func addCylinder(from a: SIMD3<Float>, to b: SIMD3<Float>, radius r: Float, into t: inout [SIMD3<Float>]) {
+        let axis = simd_normalize(b - a)
+        let helper: SIMD3<Float> = abs(axis.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0)
+        let u = simd_normalize(simd_cross(axis, helper))
+        let v = simd_cross(axis, u)
+        let n = 28
+        var ringA: [SIMD3<Float>] = []
+        var ringB: [SIMD3<Float>] = []
+        for i in 0..<n {
+            let ang = Float(i) / Float(n) * 2 * .pi
+            let off = u * (cos(ang) * r) + v * (sin(ang) * r)
+            ringA.append(a + off)
+            ringB.append(b + off)
+        }
+        for i in 0..<n {
+            let j = (i + 1) % n
+            t += [ringA[i], ringB[i], ringB[j], ringA[i], ringB[j], ringA[j]]
+            t += [a, ringA[j], ringA[i]]
+            t += [b, ringB[i], ringB[j]]
+        }
+    }
+
+    private static func writeSTL(_ tris: [SIMD3<Float>], to url: URL) {
+        var data = Data(count: 80)
+        var count = UInt32(tris.count / 3).littleEndian
+        withUnsafeBytes(of: &count) { data.append(contentsOf: $0) }
+        func append(_ v: SIMD3<Float>) {
+            for comp in [v.x, v.y, v.z] {
+                var bits = comp.bitPattern.littleEndian
+                withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) }
+            }
+        }
+        var i = 0
+        while i + 2 < tris.count {
+            let a = tris[i], b = tris[i + 1], c = tris[i + 2]
+            append(simd_normalize(simd_cross(b - a, c - a)))
+            append(a * 1000)
+            append(b * 1000)
+            append(c * 1000)
+            data.append(contentsOf: [0, 0])
+            i += 3
+        }
+        try? data.write(to: url)
+    }
+}
+
+// MARK: - Fondo que imita la cámara (con una nube de puntos de ejemplo)
+
+final class DemoBackdrop: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    private struct Random {
+        var state: UInt64
+        mutating func next() -> CGFloat {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat((state >> 33) & 0xFFFFFF) / CGFloat(0xFFFFFF)
+        }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let w = rect.width, h = rect.height
+        // pared clara arriba (para ver cómo se lee todo sobre fondos claros) y piso más oscuro abajo
+        let colors = [UIColor(red: 0.80, green: 0.80, blue: 0.78, alpha: 1).cgColor,
+                      UIColor(red: 0.50, green: 0.51, blue: 0.52, alpha: 1).cgColor,
+                      UIColor(red: 0.20, green: 0.21, blue: 0.22, alpha: 1).cgColor] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1]) {
+            ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: h), options: [])
+        }
+        // tuberías y un tanque
+        let pipes: [(CGRect, UIColor)] = [
+            (CGRect(x: 0, y: h * 0.30, width: w, height: h * 0.05), UIColor(red: 0.30, green: 0.45, blue: 0.62, alpha: 1)),
+            (CGRect(x: 0, y: h * 0.40, width: w, height: h * 0.035), UIColor(red: 0.75, green: 0.30, blue: 0.22, alpha: 1)),
+            (CGRect(x: w * 0.12, y: h * 0.26, width: w * 0.035, height: h * 0.40), UIColor(red: 0.62, green: 0.62, blue: 0.64, alpha: 1)),
+            (CGRect(x: w * 0.30, y: h * 0.50, width: w * 0.55, height: h * 0.14), UIColor(red: 0.85, green: 0.70, blue: 0.25, alpha: 1))
+        ]
+        for (r, c) in pipes {
+            ctx.setFillColor(c.cgColor)
+            ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: min(r.width, r.height) / 2).cgPath)
+            ctx.fillPath()
+        }
+        // nube de puntos de ejemplo sobre las tuberías y la pared
+        var rng = Random(state: 42)
+        let palette: [UIColor] = [.systemGreen, .systemYellow, .systemRed, .white, .systemTeal]
+        for _ in 0..<5200 {
+            let x = rng.next() * w
+            let y = rng.next() * h * 0.7
+            let c = palette[Int(rng.next() * CGFloat(palette.count - 1))]
+            ctx.setFillColor(c.withAlphaComponent(0.9).cgColor)
+            ctx.fill(CGRect(x: x, y: y, width: 2, height: 2))
+        }
+    }
+}

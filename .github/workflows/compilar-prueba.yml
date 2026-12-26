@@ -141,3 +141,98 @@ jobs:
           name: Levanta-prueba-ipa-${{ matrix.os }}
           path: Levanta-prueba.ipa
           retention-days: 7
+
+  # Capturas de pantalla de cada pantalla de la app en el simulador (sin cámara ni LiDAR: se usa el modo de demostración
+  # `-levanta-demo <pantalla>` con datos de ejemplo). Sirven para revisar cómo se ve la interfaz sin tener un iPhone a la mano.
+  capturas:
+    name: capturas (simulador)
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: |
+          mkdir -p "$RUNNER_TEMP/xcg"
+          if curl -fsSL -o "$RUNNER_TEMP/xcg/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+             && unzip -q -o "$RUNNER_TEMP/xcg/xcodegen.zip" -d "$RUNNER_TEMP/xcg" \
+             && "$RUNNER_TEMP/xcg/xcodegen/bin/xcodegen" --version; then
+            echo "$RUNNER_TEMP/xcg/xcodegen/bin" >> "$GITHUB_PATH"
+          else
+            brew install xcodegen
+          fi
+
+      - name: Generar proyecto de Xcode
+        run: xcodegen generate
+
+      - name: Compilar para el simulador
+        id: sim
+        run: |
+          set +e
+          xcodebuild \
+            -project Levanta.xcodeproj \
+            -scheme Levanta \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build_sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > sim_build.log 2>&1
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          grep -E "error:" sim_build.log | sort -u | head -100 > sim_errores.txt || true
+          grep -E "BUILD (SUCCEEDED|FAILED)" sim_build.log > sim_estado.txt || true
+          cat sim_errores.txt sim_estado.txt
+
+      - name: Capturas de pantalla
+        id: shots
+        if: steps.sim.outputs.code == '0'
+        timeout-minutes: 30
+        run: |
+          set +e
+          mkdir -p capturas
+          xcrun simctl list runtimes available > capturas/runtimes.txt 2>&1
+          xcrun simctl list devicetypes > capturas/tipos.txt 2>&1
+          RUNTIME=$(xcrun simctl list runtimes available | grep -E "^iOS" | tail -1 | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+')
+          DEVTYPE=$(xcrun simctl list devicetypes | grep -E "^iPhone 1[5-7] Pro \(" | tail -1 | grep -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+')
+          if [ -z "$DEVTYPE" ]; then
+            DEVTYPE=$(xcrun simctl list devicetypes | grep -E "^iPhone " | tail -1 | grep -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+')
+          fi
+          UDID=$(xcrun simctl create Capturas "$DEVTYPE" "$RUNTIME")
+          echo "runtime=$RUNTIME tipo=$DEVTYPE udid=$UDID" > capturas/dispositivo.txt
+          cat capturas/dispositivo.txt
+          xcrun simctl boot "$UDID" >> capturas/arranque.txt 2>&1
+          xcrun simctl bootstatus "$UDID" -b >> capturas/arranque.txt 2>&1
+          APP=$(find build_sim/Build/Products -maxdepth 3 -name Levanta.app | head -1)
+          echo "app=$APP" >> capturas/dispositivo.txt
+          xcrun simctl install "$UDID" "$APP" >> capturas/arranque.txt 2>&1
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 >> capturas/arranque.txt 2>&1
+          for esc in reposo escaneando escaneando-iphone reposo-iphone cobertura procesando-pc calor reubicar aviso ajustes escaneos visor sin-camara; do
+            xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$esc" >> capturas/lanzamiento.txt 2>&1
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "capturas/$esc.png" >> capturas/lanzamiento.txt 2>&1
+          done
+          for f in capturas/*.png; do sips -Z 1300 "$f" >/dev/null 2>&1; done
+          # si la app se cerró sola en el simulador, el informe de cierre queda aquí
+          ls -la "$HOME/Library/Logs/DiagnosticReports" > capturas/cierres.txt 2>&1
+          for f in "$HOME"/Library/Logs/DiagnosticReports/Levanta*; do [ -f "$f" ] && head -c 6000 "$f" > "capturas/cierre_$(basename "$f").txt"; done
+          ls -la capturas
+
+      - name: Dejar las capturas en la rama resultado-capturas
+        if: always()
+        run: |
+          mkdir -p out
+          cp sim_errores.txt sim_estado.txt out/ 2>/dev/null || true
+          tail -n 300 sim_build.log > out/sim_build_cola.log 2>/dev/null || true
+          cp -R capturas/. out/ 2>/dev/null || true
+          echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion_simulador=${{ steps.sim.outputs.code }}" > out/estado.txt
+          cd out
+          git init -q -b resultado-capturas
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add .
+          git commit -qm "Capturas de ${GITHUB_REF_NAME} (${GITHUB_SHA})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" resultado-capturas
+
+      - name: Fallar si no se pudo compilar para el simulador
+        if: steps.sim.outputs.code != '0'
+        run: exit 1

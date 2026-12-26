@@ -230,7 +230,7 @@ struct MeasurePanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.caption).foregroundStyle(measure.missed ? Color.orange : Color.secondary)
                     Text(readout)
-                        .font(.system(size: 30, weight: .bold, design: .monospaced))
+                        .font(.largeTitle.weight(.bold)).monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 Spacer()
@@ -262,10 +262,10 @@ struct MeasurePanel: View {
                                 HStack {
                                     Text(m.name).font(.caption)
                                     Spacer()
-                                    Text(MeasureController.format(m.distance)).font(.caption.monospaced().weight(.semibold))
+                                    Text(MeasureController.format(m.distance)).font(.caption.monospacedDigit().weight(.semibold))
                                 }
                                 Text("X \(MeasureController.format(m.dx)) · Y \(MeasureController.format(m.dy)) · Z \(MeasureController.format(m.dz))")
-                                    .font(.caption2.monospaced())
+                                    .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -278,8 +278,8 @@ struct MeasurePanel: View {
                 .foregroundStyle(.secondary)
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-        .foregroundStyle(.white)
+        .hudPanel(radius: 24)
+        .foregroundStyle(.primary)
     }
 
     private var title: String {
@@ -297,7 +297,7 @@ struct MeasurePanel: View {
             Text(name).foregroundStyle(c).fontWeight(.bold)
             Text(MeasureController.format(v)).foregroundStyle(.secondary)
         }
-        .font(.caption.monospaced())
+        .font(.caption.monospacedDigit())
     }
 
     private func smallButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {

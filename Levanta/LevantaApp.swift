@@ -9,6 +9,7 @@ struct LevantaApp: App {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.dark)
+                .tint(Theme.accent)
         }
         .onChange(of: phase, initial: true) { _, p in
             // mientras la app está abierta la pantalla no se apaga ni se bloquea
