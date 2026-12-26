@@ -154,6 +154,7 @@ func validateStep(_ url: URL) -> [String] {
 
     // cascos: cada uno tiene que ser UNA pieza conectada por aristas (como la ve un CAD) y no ser un pedacito
     var notConnected = 0, tinyShells = 0, unresolved = 0
+    var interiorEdges = 0, wrongWayEdges = 0
     var shellSizes: [Int] = []
     for faces in shells {
         var tris: [(Int, Int, Int)] = []
@@ -178,18 +179,22 @@ func validateStep(_ url: URL) -> [String] {
             }
             return r
         }
-        var firstOfEdge: [Int64: Int] = [:]
+        var firstOfEdge: [Int64: Int] = [:]       // arista → (cara * 2) + (1 si la recorre de menor a mayor)
         for i in 0..<tris.count {
             let t = tris[i]
             let es: [(Int, Int)] = [(t.0, t.1), (t.1, t.2), (t.2, t.0)]
             for e in es {
                 let key: Int64 = (Int64(min(e.0, e.1)) << 32) | Int64(max(e.0, e.1))
-                if let j = firstOfEdge[key] {
+                let way = e.0 < e.1 ? 1 : 0
+                if let packed = firstOfEdge[key] {
+                    let j = packed >> 1
+                    interiorEdges += 1
+                    if (packed & 1) == way { wrongWayEdges += 1 }       // las dos caras la recorren en el mismo sentido
                     let ra = find(i)
                     let rb = find(j)
                     if ra != rb { parent[ra] = rb }
                 } else {
-                    firstOfEdge[key] = i
+                    firstOfEdge[key] = (i << 1) | way
                 }
             }
         }
@@ -201,8 +206,12 @@ func validateStep(_ url: URL) -> [String] {
     if notConnected > 0 { problems.append("\(notConnected) cascos formados por piezas que solo se tocan en un vértice") }
     if tinyShells > 0 { problems.append("\(tinyShells) cascos de menos de 12 caras") }
     if shells.isEmpty { problems.append("el STEP no tiene cascos") }
+    if interiorEdges > 0 && Double(wrongWayEdges) / Double(interiorEdges) > 0.0005 {
+        problems.append("\(wrongWayEdges) de \(interiorEdges) aristas con las caras en sentidos contrarios")
+    }
     let biggest = shellSizes.sorted(by: >).prefix(5).map { String($0) }.joined(separator: ", ")
     print("validación del STEP: \(points.count) puntos, \(loops.count) caras, \(shells.count) cascos (mayores: \(biggest)), "
+          + "aristas con sentido contrario: \(wrongWayEdges) de \(interiorEdges), "
           + (problems.isEmpty ? "sin problemas" : problems.joined(separator: "; ")))
     return problems
 }

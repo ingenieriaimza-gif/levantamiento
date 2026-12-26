@@ -21,17 +21,15 @@ permissions:
 jobs:
   compilar:
     name: compilar (${{ matrix.os }})
-    # Se prueba en varios tipos de Mac a la vez: a veces GitHub tarda más de 15 min en dar una máquina y cancela la espera,
-    # así que con varias hay más probabilidad de que alguna arranque. El resultado de cada una va a su propia rama.
+    # Se usa la Mac Intel: las de Apple Silicon (macos-15) tienen poca disponibilidad y GitHub cancela la espera a los
+    # 15 min (y manda un correo de «cancelled»). El resultado va a la rama resultado-macos-15-intel.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15          # arm64: prueba el modelado y además compila la app
+          - os: macos-15-intel
             build: true
-          - os: macos-15-intel    # Intel: solo prueba el modelado (instalar XcodeGen tarda 5 min ahí)
-            build: false
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +62,16 @@ jobs:
 
       - name: Instalar XcodeGen
         if: matrix.build
-        run: brew install xcodegen
+        run: |
+          # el binario de la página de versiones tarda segundos; si falla algo se instala con brew (tarda unos 5 min en Intel)
+          mkdir -p "$RUNNER_TEMP/xcg"
+          if curl -fsSL -o "$RUNNER_TEMP/xcg/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+             && unzip -q -o "$RUNNER_TEMP/xcg/xcodegen.zip" -d "$RUNNER_TEMP/xcg" \
+             && "$RUNNER_TEMP/xcg/xcodegen/bin/xcodegen" --version; then
+            echo "$RUNNER_TEMP/xcg/xcodegen/bin" >> "$GITHUB_PATH"
+          else
+            brew install xcodegen
+          fi
 
       - name: Generar proyecto de Xcode
         if: matrix.build

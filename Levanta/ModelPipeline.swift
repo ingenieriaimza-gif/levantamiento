@@ -99,6 +99,7 @@ enum ModelPipeline {
         // sueltos): se quitan los de menos del 0.1 % de las caras (mínimo 30)
         let tidy = MeshTools.dropTinyEdgeIslands(finalMesh, minTriangles: Swift.max(30, finalMesh.triangleCount / 1000))
         if tidy.mesh.triangleCount >= 4 { finalMesh = tidy.mesh }
+        finalMesh = MeshTools.orientConsistently(finalMesh).mesh
         try check()
 
         // 6) archivo STEP

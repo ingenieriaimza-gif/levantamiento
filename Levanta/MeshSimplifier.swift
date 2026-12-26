@@ -133,6 +133,76 @@ enum MeshTools {
         return (compact(out), dropped)
     }
 
+    /// Da a todas las caras de cada pieza el mismo sentido (el que tenía la mayoría). Tras simplificar quedan unas pocas
+    /// caras volteadas; un CAD avisa de ello o las corrige por su cuenta al coser las superficies.
+    static func orientConsistently(_ mesh: TriMesh) -> (mesh: TriMesh, flipped: Int) {
+        let nt = mesh.triangleCount
+        if nt == 0 { return (mesh, 0) }
+        var nbr = [Int32](repeating: -1, count: 3 * nt)       // hasta 3 vecinas por cara (por arista compartida)
+        var bad = [Bool](repeating: false, count: 3 * nt)     // ¿recorren la arista compartida en el mismo sentido?
+        var deg = [UInt8](repeating: 0, count: nt)
+        var pending: [UInt64: Int64] = [:]                    // arista → (cara << 1) | recorrida de menor a mayor
+        pending.reserveCapacity(nt * 3 / 2 + 16)
+        func link(_ x: Int, _ y: Int, _ isBad: Bool) {
+            let d = Int(deg[x])
+            if d >= 3 { return }
+            nbr[3 * x + d] = Int32(y)
+            bad[3 * x + d] = isBad
+            deg[x] += 1
+        }
+        for t in 0..<nt {
+            for k in 0..<3 {
+                let a = mesh.triangles[3 * t + k]
+                let b = mesh.triangles[3 * t + (k + 1) % 3]
+                let key = edgeKey(a, b)
+                let dir: Int64 = a < b ? 1 : 0
+                if let other = pending.removeValue(forKey: key) {
+                    let t2 = Int(other >> 1)
+                    let sameWay = (other & 1) == dir
+                    link(t, t2, sameWay)
+                    link(t2, t, sameWay)
+                } else {
+                    pending[key] = (Int64(t) << 1) | dir
+                }
+            }
+        }
+        pending.removeAll()
+        var flip = [Bool](repeating: false, count: nt)
+        var seen = [Bool](repeating: false, count: nt)
+        var stack: [Int32] = []
+        var comp: [Int32] = []
+        var out = mesh
+        var flippedTotal = 0
+        for seed in 0..<nt {
+            if seen[seed] { continue }
+            seen[seed] = true
+            stack.append(Int32(seed))
+            comp.removeAll(keepingCapacity: true)
+            var flips = 0
+            while let x32 = stack.popLast() {
+                let x = Int(x32)
+                comp.append(x32)
+                if flip[x] { flips += 1 }
+                for j in 0..<Int(deg[x]) {
+                    let y = Int(nbr[3 * x + j])
+                    if seen[y] { continue }
+                    seen[y] = true
+                    flip[y] = (flip[x] != bad[3 * x + j])
+                    stack.append(Int32(y))
+                }
+            }
+            let invert = flips * 2 > comp.count
+            for c in comp {
+                let t = Int(c)
+                if invert ? !flip[t] : flip[t] {
+                    out.triangles.swapAt(3 * t + 1, 3 * t + 2)
+                    flippedTotal += 1
+                }
+            }
+        }
+        return (out, flippedTotal)
+    }
+
     /// Quita las islas pequeñas (ruido flotante): se queda con las componentes de al menos
     /// `minFraction` del tamaño de la mayor y `minTriangles` triángulos.
     static func dropSmallComponents(_ mesh: TriMesh, minFraction: Double = 0.02, minTriangles: Int = 50) -> TriMesh {
