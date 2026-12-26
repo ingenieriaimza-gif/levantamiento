@@ -46,6 +46,9 @@ jobs:
             c=$?; [ $c -ne 0 ] && fallo=$c
             prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 150000 --solo > prueba/ejecucion_150000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
+            # matriz de escalas de vóxel (solo informa: no hace fallar la prueba)
+            mkdir -p prueba/salida_matriz
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida_matriz 15000,50000,150000 --matriz > prueba/ejecucion_matriz.log 2>&1
             for f in prueba/ejecucion_*.log; do echo "== $f =="; tail -n 40 "$f"; done
           fi
           echo "code=$fallo" >> "$GITHUB_OUTPUT"
@@ -90,6 +93,8 @@ jobs:
           for f in prueba/ejecucion_*.log; do cp "$f" "out/prueba_$(basename "$f")" 2>/dev/null || true; done
           cp prueba/salida/resumen_prueba.txt out/ 2>/dev/null || true
           for f in prueba/salida/modelo_*.bin; do cp "$f" out/ 2>/dev/null || true; done
+          cp prueba/salida_matriz/resumen_prueba.txt out/resumen_matriz.txt 2>/dev/null || true
+          for f in prueba/salida_matriz/matriz_*.bin; do cp "$f" out/ 2>/dev/null || true; done
           for f in prueba/salida/modelo_*.step; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
           echo "rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
           cd out

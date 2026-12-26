@@ -17,8 +17,16 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     @Published var showCloud = true
     /// Se perdió la ubicación del iPhone: hay que volver a una zona ya escaneada para seguir.
     @Published var needRelocalize = false
-    @Published var colorMode: ColorMode = .coverage {
-        didSet { tintLiveMesh = colorMode == .coverage }
+    /// Cómo se pintan los puntos sobre la cámara: color real (por defecto) o cobertura (qué falta por escanear).
+    @Published var colorMode: ColorMode = ColorMode(rawValue: UserDefaults.standard.string(forKey: "modoColor") ?? "") ?? .real {
+        didSet {
+            tintLiveMesh = colorMode == .coverage
+            UserDefaults.standard.set(colorMode.rawValue, forKey: "modoColor")
+        }
+    }
+    /// Qué tan finos se dibujan esos puntos (por defecto, finos como en Revisar 3D).
+    @Published var pointStyle: LivePointStyle = LivePointStyle(rawValue: UserDefaults.standard.string(forKey: "estiloPuntos") ?? "") ?? .fine {
+        didSet { UserDefaults.standard.set(pointStyle.rawValue, forKey: "estiloPuntos") }
     }
     /// Distancia (m) a lo que apunta el centro de la pantalla; nil si no hay lectura.
     @Published var centerDistance: Float?
@@ -187,7 +195,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// Al abrir/cerrar Revisar 3D en pleno escaneo: la sesión de ARKit no se pausa (así no se corren los objetos al seguir).
     func setReviewing(_ on: Bool) { queue.async { self.reviewing = on } }
     private var sessionName = ""        // solo en el hilo principal
-    private var tintLiveMesh = true
+    private var tintLiveMesh = false     // (se actualiza al cambiar colorMode)
 
     private let maxVoxels = 7_000_000
     private var phoneFullWarned = false
@@ -1219,13 +1227,15 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         previewBusy = true
         let show = showCloud
         let mode = colorMode
+        let style = pointStyle
         queue.async {
             let minObs = self.activeMinObs
             let total = self.counts.reduce(0) { $0 + ($1 >= minObs ? 1 : 0) } + self.archivedPoints
             // solo captura: los puntos del mapa grueso se dibujan más grandes para que se vea por dónde ya pasaste
             let light = self.lightMode
             let geometry = show ? self.buildGeometry(mode: mode, maxPoints: 900_000,
-                                                     pointSize: 3, maxRadius: light ? 9 : 3, overlay: true) : nil
+                                                     pointSize: 3, maxRadius: light ? 9 : 3, overlay: true,
+                                                     style: style) : nil
             DispatchQueue.main.async {
                 self.pointCount = total
                 self.pointsNode.geometry = geometry
@@ -1374,7 +1384,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// En cobertura lo que ya quedó bien (verde) se pinta tenue, para que la vista se vaya limpiando conforme
     /// avanzas, y lo que falta (amarillo/rojo) se pinta fuerte: el ojo se va solo a donde hay que repasar.
     private func buildGeometry(mode: ColorMode, maxPoints: Int,
-                               pointSize: CGFloat, maxRadius: CGFloat, overlay: Bool = false) -> SCNGeometry? {
+                               pointSize: CGFloat, maxRadius: CGFloat, overlay: Bool = false,
+                               style: LivePointStyle = .big) -> SCNGeometry? {
         let n = sums.count
         guard n > 0 || !archSums.isEmpty else { return nil }
         let step = max(1, n / maxPoints)
@@ -1469,9 +1480,9 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         for g in 0..<groups.count where !groups[g].isEmpty {
             let element = SCNGeometryElement(indices: groups[g], primitiveType: .point)
             if overlay {
-                element.pointSize = layerSize[g / 2]
-                element.minimumPointScreenSpaceRadius = 1.5
-                element.maximumPointScreenSpaceRadius = 28
+                element.pointSize = layerSize[g / 2] * style.sizeScale
+                element.minimumPointScreenSpaceRadius = style.minRadius
+                element.maximumPointScreenSpaceRadius = style.maxRadius(light: lightMode)
             } else {
                 element.pointSize = pointSize
                 element.minimumPointScreenSpaceRadius = 1
@@ -1484,7 +1495,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             material.isDoubleSided = true
             if overlay {
                 // capa translúcida: se sigue viendo la cámara debajo (lo que ya está bien, casi transparente)
-                material.transparency = coverage ? (g % 2 == 1 ? 0.28 : 0.72) : 0.9
+                material.transparency = coverage ? (g % 2 == 1 ? style.faintOpacity : style.strongOpacity) : style.realOpacity
                 material.blendMode = .alpha
                 material.writesToDepthBuffer = false
                 material.readsFromDepthBuffer = true      // la pared invisible sigue tapando lo de atrás

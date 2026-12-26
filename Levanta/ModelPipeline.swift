@@ -50,7 +50,7 @@ enum ModelPipeline {
 
     /// Arma el modelo de `framesDir` y lo guarda como STEP en `outputURL`. Lanza `Cancelled` si
     /// `isCancelled()` devuelve true en cualquier momento.
-    static func build(framesDir: URL, targetFaces: Int, outputURL: URL,
+    static func build(framesDir: URL, targetFaces: Int, voxelScale: Float = 1, outputURL: URL,
                       progress: @escaping Progress,
                       isCancelled: @escaping () -> Bool) throws -> Outcome {
         func check() throws {
@@ -69,7 +69,7 @@ enum ModelPipeline {
         let area = VoxelPlanner.estimateArea(frames: frames, isCancelled: isCancelled)
         try check()
         if area < 0.05 { throw Failure.noSurface }
-        let voxel = VoxelPlanner.chooseVoxel(area: area)
+        let voxel = Swift.min(0.06, VoxelPlanner.chooseVoxel(area: area) * Swift.max(voxelScale, 1))
         progress(0.08, "Vóxel de \(String(format: "%.1f", Double(voxel) * 1000)) mm", true)
 
         // 3) unir la profundidad de todas las vistas y sacar la superficie

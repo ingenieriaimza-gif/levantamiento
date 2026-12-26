@@ -360,6 +360,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                LiveViewSection(engine: engine)
                 PCSettingsSection(engine: engine, link: engine.link)
                 Section {
                     Text("La app ya viene con la mejor configuración: lecturas de alta confianza a menos de 3.5 m, 2 lecturas por punto, fotos nítidas con color fijo, sin personas, borra el ruido y se pausa si no te mueves. La calidad final la hace la PC.")
@@ -743,6 +744,32 @@ struct PCFinishButton: View {
             Button("Seguir escaneando", role: .cancel) {}
         } message: {
             Text("La PC creará los archivos para Navisworks y SolidWorks y el modelo con fotos. Verás el avance aquí y en la PC.")
+        }
+    }
+}
+
+/// Cómo se ven los puntos sobre la cámara mientras escaneas.
+struct LiveViewSection: View {
+    @ObservedObject var engine: ScanEngine
+
+    var body: some View {
+        Section {
+            Picker("Colores", selection: $engine.colorMode) {
+                ForEach(ScanEngine.ColorMode.allCases) { m in
+                    Text(m == .real ? "Color real" : "Qué falta").tag(m)
+                }
+            }
+            .pickerStyle(.segmented)
+            Picker("Puntos", selection: $engine.pointStyle) {
+                ForEach(LivePointStyle.allCases) { s in
+                    Text(s.title).tag(s)
+                }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("Vista en vivo")
+        } footer: {
+            Text("Color real pinta cada punto con el color de la escena. Qué falta usa rojo, amarillo y verde para guiarte (también se cambia con el botón de arriba a la derecha). Finos se parece a la nube de Revisar 3D; Gruesos pinta una capa continua.")
         }
     }
 }

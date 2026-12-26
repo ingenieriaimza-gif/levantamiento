@@ -20,7 +20,10 @@ guard args.count >= 4 else {
 let framesDir = URL(fileURLWithPath: args[1])
 let outDir = URL(fileURLWithPath: args[2])
 let targets = args[3].split(separator: ",").compactMap { Int($0) }
-let extras = !args.contains("--solo")
+let matrix = args.contains("--matriz")
+let extras = !args.contains("--solo") && !matrix
+// con --matriz se prueban varias escalas de vóxel (cada una multiplica el vóxel que elige el programa)
+let scales: [Float] = matrix ? [1.0, 1.5, 2.0, 3.0, 4.0] : [1.0]
 try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
 let t0 = Date()
@@ -62,16 +65,17 @@ func fail(_ text: String) {
 // MARK: 1) modelos completos
 
 var summary = ""
-for target in targets {
-    let name = "modelo_\(target)"
+for scale in scales {
+  for target in targets {
+    let name = matrix ? "matriz_s\(Int(scale * 10))_t\(target)" : "modelo_\(target)"
     let stepURL = outDir.appendingPathComponent("\(name).step")
     try? FileManager.default.removeItem(at: stepURL)
-    print("\n=== objetivo \(target) caras ===")
+    print("\n=== objetivo \(target) caras, escala de vóxel \(scale) ===")
     let tStart = Date()
     var lastStage = ""
     do {
         let r = try ModelPipeline.build(
-            framesDir: framesDir, targetFaces: target, outputURL: stepURL,
+            framesDir: framesDir, targetFaces: target, voxelScale: scale, outputURL: stepURL,
             progress: { p, text, force in
                 if force, let text = text, text != lastStage {
                     lastStage = text
@@ -82,18 +86,20 @@ for target in targets {
         let secs = Date().timeIntervalSince(tStart)
         try writeMeshBin(r.mesh, to: outDir.appendingPathComponent("\(name).bin"))
         let size = (try? FileManager.default.attributesOfItem(atPath: stepURL.path)[.size] as? Int) ?? 0
-        let line = String(format: "objetivo=%d voxel_mm=%.2f area_m2=%.2f triangulos_crudos=%d limpios=%d finales=%d "
+        let line = String(format: "escala=%.1f objetivo=%d voxel_mm=%.2f area_m2=%.2f triangulos_crudos=%d limpios=%d finales=%d "
                           + "cascos_cerrados=%d cascos_abiertos=%d step_bytes=%d segundos=%.1f pico_MB=%.0f dims=%@",
-                          target, Double(r.voxel) * 1000, r.area, r.rawTriangles, r.cleanTriangles, r.faces,
+                          Double(scale), target, Double(r.voxel) * 1000, r.area, r.rawTriangles, r.cleanTriangles, r.faces,
                           r.closedShells, r.openShells, size, secs, peakMB(), r.dimensions)
         print("RESULTADO \(line)")
         summary += line + "\n"
         if r.faces < 100 { fail("objetivo \(target): casi sin caras (\(r.faces))") }
         if size < 1000 { fail("objetivo \(target): el STEP casi no pesa (\(size) bytes)") }
         if r.bytes != size { fail("objetivo \(target): bytes del escritor (\(r.bytes)) ≠ tamaño del archivo (\(size))") }
+        if matrix { try? FileManager.default.removeItem(at: stepURL) }
     } catch {
         fail("objetivo \(target): \(error.localizedDescription)")
     }
+  }
 }
 
 if extras {
