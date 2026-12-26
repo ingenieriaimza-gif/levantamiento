@@ -133,23 +133,19 @@ enum MeshTools {
         return (compact(out), dropped)
     }
 
-    /// Da a todas las caras de cada pieza el mismo sentido (el que tenía la mayoría). Tras simplificar quedan unas pocas
-    /// caras volteadas; un CAD avisa de ello o las corrige por su cuenta al coser las superficies.
+    /// Corrige las caras volteadas: tras simplificar quedan unas pocas con el sentido contrario al de sus vecinas y un CAD lo
+    /// avisa (o las corrige por su cuenta). Las caras se agrupan por aristas bien orientadas entre sí; cada grupo pequeño se
+    /// voltea entero solo si así hay menos aristas mal orientadas. Nunca aumenta las aristas mal orientadas: si no mejora,
+    /// devuelve la misma malla.
     static func orientConsistently(_ mesh: TriMesh) -> (mesh: TriMesh, flipped: Int) {
         let nt = mesh.triangleCount
         if nt == 0 { return (mesh, 0) }
-        var nbr = [Int32](repeating: -1, count: 3 * nt)       // hasta 3 vecinas por cara (por arista compartida)
-        var bad = [Bool](repeating: false, count: 3 * nt)     // ¿recorren la arista compartida en el mismo sentido?
-        var deg = [UInt8](repeating: 0, count: nt)
+        // 1) pares de caras que comparten una arista y si la recorren en el mismo sentido (mal orientadas entre sí)
         var pending: [UInt64: Int64] = [:]                    // arista → (cara << 1) | recorrida de menor a mayor
         pending.reserveCapacity(nt * 3 / 2 + 16)
-        func link(_ x: Int, _ y: Int, _ isBad: Bool) {
-            let d = Int(deg[x])
-            if d >= 3 { return }
-            nbr[3 * x + d] = Int32(y)
-            bad[3 * x + d] = isBad
-            deg[x] += 1
-        }
+        var pairA: [Int32] = []
+        var pairB: [Int32] = []
+        var pairBad: [Bool] = []
         for t in 0..<nt {
             for k in 0..<3 {
                 let a = mesh.triangles[3 * t + k]
@@ -157,48 +153,93 @@ enum MeshTools {
                 let key = edgeKey(a, b)
                 let dir: Int64 = a < b ? 1 : 0
                 if let other = pending.removeValue(forKey: key) {
-                    let t2 = Int(other >> 1)
-                    let sameWay = (other & 1) == dir
-                    link(t, t2, sameWay)
-                    link(t2, t, sameWay)
+                    pairA.append(Int32(other >> 1))
+                    pairB.append(Int32(t))
+                    pairBad.append((other & 1) == dir)
                 } else {
                     pending[key] = (Int64(t) << 1) | dir
                 }
             }
         }
         pending.removeAll()
-        var flip = [Bool](repeating: false, count: nt)
-        var seen = [Bool](repeating: false, count: nt)
-        var stack: [Int32] = []
-        var comp: [Int32] = []
+        let np = pairA.count
+        var wrongBefore = 0
+        for p in 0..<np where pairBad[p] { wrongBefore += 1 }
+        if wrongBefore == 0 { return (mesh, 0) }
+
+        // 2) grupos coherentes: caras unidas por aristas bien orientadas
+        var parent = [Int32](repeating: 0, count: nt)
+        for i in 0..<nt { parent[i] = Int32(i) }
+        func find(_ x: Int32) -> Int32 {
+            var r = x
+            while parent[Int(r)] != r { r = parent[Int(r)] }
+            var c = x
+            while parent[Int(c)] != r {
+                let n = parent[Int(c)]
+                parent[Int(c)] = r
+                c = n
+            }
+            return r
+        }
+        for p in 0..<np where !pairBad[p] {
+            let ra = find(pairA[p])
+            let rb = find(pairB[p])
+            if ra != rb { parent[Int(rb)] = ra }
+        }
+        var groupOf = [Int32](repeating: -1, count: nt)       // raíz → número de grupo
+        var groupSize: [Int] = []
+        var triGroup = [Int32](repeating: 0, count: nt)
+        for t in 0..<nt {
+            let r = Int(find(Int32(t)))
+            if groupOf[r] < 0 {
+                groupOf[r] = Int32(groupSize.count)
+                groupSize.append(0)
+            }
+            let g = Int(groupOf[r])
+            triGroup[t] = Int32(g)
+            groupSize[g] += 1
+        }
+        let ng = groupSize.count
+
+        // 3) entre grupos distintos solo hay aristas mal orientadas: se voltea cada grupo (de menor a mayor) si tiene más
+        //    aristas mal orientadas que bien orientadas con sus vecinos
+        var incident = [[Int32]](repeating: [], count: ng)
+        for p in 0..<np where pairBad[p] {
+            let ga = triGroup[Int(pairA[p])]
+            let gb = triGroup[Int(pairB[p])]
+            if ga != gb {
+                incident[Int(ga)].append(gb)
+                incident[Int(gb)].append(ga)
+            }
+        }
+        var flipGroup = [Bool](repeating: false, count: ng)
+        let order = (0..<ng).sorted { groupSize[$0] < groupSize[$1] }
+        for _ in 0..<8 {
+            var changed = false
+            for g in order {
+                let list = incident[g]
+                if list.isEmpty { continue }
+                var wrong = 0
+                for h in list where flipGroup[g] == flipGroup[Int(h)] { wrong += 1 }
+                if wrong * 2 > list.count {
+                    flipGroup[g] = !flipGroup[g]
+                    changed = true
+                }
+            }
+            if !changed { break }
+        }
+        var wrongAfter = 0
+        for p in 0..<np {
+            let fa = flipGroup[Int(triGroup[Int(pairA[p])])]
+            let fb = flipGroup[Int(triGroup[Int(pairB[p])])]
+            if pairBad[p] != (fa != fb) { wrongAfter += 1 }
+        }
+        if wrongAfter >= wrongBefore { return (mesh, 0) }
         var out = mesh
         var flippedTotal = 0
-        for seed in 0..<nt {
-            if seen[seed] { continue }
-            seen[seed] = true
-            stack.append(Int32(seed))
-            comp.removeAll(keepingCapacity: true)
-            var flips = 0
-            while let x32 = stack.popLast() {
-                let x = Int(x32)
-                comp.append(x32)
-                if flip[x] { flips += 1 }
-                for j in 0..<Int(deg[x]) {
-                    let y = Int(nbr[3 * x + j])
-                    if seen[y] { continue }
-                    seen[y] = true
-                    flip[y] = (flip[x] != bad[3 * x + j])
-                    stack.append(Int32(y))
-                }
-            }
-            let invert = flips * 2 > comp.count
-            for c in comp {
-                let t = Int(c)
-                if invert ? !flip[t] : flip[t] {
-                    out.triangles.swapAt(3 * t + 1, 3 * t + 2)
-                    flippedTotal += 1
-                }
-            }
+        for t in 0..<nt where flipGroup[Int(triGroup[t])] {
+            out.triangles.swapAt(3 * t + 1, 3 * t + 2)
+            flippedTotal += 1
         }
         return (out, flippedTotal)
     }

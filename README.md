@@ -3,7 +3,29 @@
 App propia que usa directamente el sensor LiDAR del iPhone (ARKit) para crear nubes de puntos
 con color, en metros reales, y guardarlas como PLY.
 
-## Qué hace la versión 0.4
+## Qué hace la versión 0.9
+
+- **Dónde se procesa el escaneo**: antes de empezar, abajo hay un selector «Procesar en la PC | Procesar en el iPhone».
+  - **En la PC** (por defecto): igual que siempre; el iPhone manda los cuadros a la PC y ella arma el modelo.
+  - **En el iPhone**: escaneas sin PC, guardas los cuadros en el teléfono y, al terminar («Terminar y crear el STEP
+    en el iPhone»), la app crea un modelo **STEP** y te deja compartirlo (hoja de compartir de iOS: WhatsApp,
+    Archivos, AirDrop, correo).
+- **Niveles de detalle del STEP**: Ligero (~15 mil caras), Normal (~50 mil) y Detallado (~150 mil).
+  Con el escaneo sintético de prueba (14 m²) el error mediano contra la forma real fue de 0.5, 0.6 y 0.8 mm.
+  Tarda de segundos a unos minutos según el escaneo y el iPhone; la app debe seguir abierta.
+- **STEP desde un escaneo guardado**: en *Mis escaneos*, cada carpeta de cuadros tiene «Crear STEP»
+  (se puede repetir con otro nivel de detalle mientras no borres la carpeta).
+- **Qué es ese STEP**: una superficie hecha de triángulos planos (AP214, en mm, Y hacia arriba), no un sólido
+  paramétrico. Se abre en CAD como cuerpos de superficie (uno por cada pieza conexa del escaneo) para medir,
+  tomar referencias o encimar un diseño. Se comprobó con OpenCASCADE; falta confirmarlo con cada CAD.
+- **Vista en vivo más fina**: los puntos mientras escaneas ahora son pequeños y con el **color real** de la
+  cámara (como en *Revisar 3D*). En el icono de la PC (arriba) → «Vista en vivo» se elige el color (real o
+  «qué falta») y el tamaño de los puntos (finos, normales, gruesos). El botón del sello de la barra superior
+  alterna el color.
+- Código del modelado: `Levanta/ModelPipeline.swift` (lectura de cuadros, TSDF, malla, simplificación, STEP).
+  Prueba en una Mac con un escaneo sintético: `pruebas_ios/` (la corre GitHub en cada rama que no sea `main`).
+
+## Versión 0.4
 
 - **Cuadros RGB-D:** mientras escaneas, la app guarda cuadros clave (foto, profundidad, confianza y
   posición exacta del iPhone) cada ~7 cm de avance o 6° de giro. Al pulsar Guardar se empaquetan en
