@@ -1,4 +1,5 @@
 name: Levanta
+# (versión 0.9.5)
 options:
   bundleIdPrefix: com.levanta
   deploymentTarget:
