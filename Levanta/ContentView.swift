@@ -298,7 +298,7 @@ struct ContentView: View {
                     engine.colorMode = engine.colorMode == .coverage ? .real : .coverage
                 } label: {
                     Image(systemName: engine.colorMode == .coverage ? "checkmark.seal.fill" : "paintpalette.fill")
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.colorMode == .coverage ? "Ver color real" : "Ver cobertura")
@@ -309,7 +309,7 @@ struct ContentView: View {
                     engine.liveBackground = engine.liveBackground.next
                 } label: {
                     Image(systemName: engine.liveBackground.symbol)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Fondo de la cámara: \(engine.liveBackground.title)")
@@ -322,7 +322,7 @@ struct ContentView: View {
                 } label: {
                     Image(systemName: engine.flashOnScan ? "bolt.fill" : "bolt.slash.fill")
                         .foregroundStyle(engine.flashOnScan ? Theme.accent : Color.primary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.flashOnScan ? "Flash al escanear: activado" : "Flash al escanear: apagado")
@@ -333,7 +333,7 @@ struct ContentView: View {
                     engine.showCloud.toggle()
                 } label: {
                     Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.showCloud ? "Ocultar nube" : "Mostrar nube")
