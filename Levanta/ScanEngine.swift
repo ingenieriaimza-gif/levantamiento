@@ -451,6 +451,16 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         try? data.write(to: dir.appendingPathComponent(ObjectCrop.fileName), options: .atomic)
     }
 
+    /// La carpeta de la grabación en curso (para «Revisar con Claude»), ya con las cajas guardadas.
+    func currentFramesDirectory(_ done: @escaping (URL?) -> Void) {
+        let zones = focus.current()
+        queue.async {
+            self.persistZones(zones)
+            let dir = self.recorder.directory
+            DispatchQueue.main.async { done(dir) }
+        }
+    }
+
     func sendZones(_ zones: [FocusZone]) {
         guard link.isConnected else { return }
         if let d = FrameCodec.pack(kind: 6, header: ["zonas": zones.map { $0.json }]) { link.send(d, important: true) }

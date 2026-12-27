@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var showScans = false
     @State private var saving = false
     @State private var confirmReset = false
+    @State private var claudeRequest: ClaudeRequest?
     @State private var review: ReviewRequest?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
@@ -24,6 +25,12 @@ struct ContentView: View {
     struct ReviewRequest: Identifiable {
         let id = UUID()
         let model: PCLink.PCModel?
+    }
+
+    /// Abrir «Revisar con Claude» sobre una carpeta de vistas.
+    struct ClaudeRequest: Identifiable {
+        let id = UUID()
+        let directory: URL?
     }
 
     /// Conectado a la PC: el iPhone solo captura y manda; el modelo lo crea la PC.
@@ -74,6 +81,7 @@ struct ContentView: View {
             if scene == "ajustes-grande" { settingsDetent = .large }
             showSettings = scene == "ajustes" || scene == "ajustes-grande"
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
+            if scene.hasPrefix("revision") { claudeRequest = ClaudeRequest(directory: nil) }
             demoViewer = scene == "visor"
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -102,6 +110,12 @@ struct ContentView: View {
                     try? await Task.sleep(nanoseconds: 600_000_000)
                     review = ReviewRequest(model: m)
                 }
+            }, onClaude: { dir in
+                showScans = false
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    claudeRequest = ClaudeRequest(directory: dir)
+                }
             }, onStep: { dir, detail in
                 // se cierra la lista y, ya cerrada, empieza a armarse el STEP en el iPhone
                 showScans = false
@@ -111,6 +125,9 @@ struct ContentView: View {
                 }
             })
             .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $claudeRequest) { r in
+            ClaudeReviewSheet(directory: r.directory)
         }
         .fullScreenCover(item: $review) { r in
             ReviewView(engine: engine, initial: r.model)
@@ -350,6 +367,11 @@ struct ContentView: View {
                         PCFinishButton(engine: engine, link: engine.link)
                     }
                     FrameObjectButton(focus: engine.focus) { frameObject() }
+                    if !engine.isScanning && engine.keyframeCount > 0 {
+                        ClaudeReviewButton(focus: engine.focus) {
+                            engine.currentFramesDirectory { claudeRequest = ClaudeRequest(directory: $0) }
+                        }
+                    }
                     shortcutsRow
                 }
                 .transition(.opacity)
@@ -573,6 +595,7 @@ struct SettingsView: View {
             Form {
                 LiveViewSection(engine: engine)
                 PCSettingsSection(engine: engine, link: engine.link)
+                ClaudeSettingsSection()
                 Section {
                     LabeledContent("Versión", value: "\(PCLink.ownVersion) (\(PCLink.ownBuild))")
                 } header: {
@@ -600,6 +623,8 @@ struct ScansView: View {
     var onOpen: (PCLink.PCModel) -> Void = { _ in }
     /// Armar un modelo STEP en el iPhone con las vistas de una carpeta RGBD_….
     var onStep: (URL, StepDetail) -> Void = { _, _ in }
+    /// Revisar con Claude las vistas de una carpeta RGBD_….
+    var onClaude: (URL) -> Void = { _ in }
     @State private var scans: [URL] = []
     @State private var infos: [String: ScanInfo] = [:]
     @State private var totalBytes = 0
@@ -674,10 +699,12 @@ struct ScansView: View {
     }
 
     init(link: PCLink, onOpen: @escaping (PCLink.PCModel) -> Void = { _ in },
+         onClaude: @escaping (URL) -> Void = { _ in },
          onStep: @escaping (URL, StepDetail) -> Void = { _, _ in }) {
         _link = ObservedObject(wrappedValue: link)
         self.onOpen = onOpen
         self.onStep = onStep
+        self.onClaude = onClaude
     }
 
     /// Vuelve a leer la lista; los tamaños y fechas se calculan aparte para que la pantalla nunca se trabe
@@ -773,6 +800,11 @@ struct ScansView: View {
                 Section("Crear el modelo STEP y STL") {
                     ForEach(StepDetail.available(hasBox: infos[url.path]?.hasBox ?? false)) { d in
                         Button(d.menuTitle) { onStep(url, d) }
+                    }
+                }
+                if infos[url.path]?.hasBox == true {
+                    Button { onClaude(url) } label: {
+                        Label("Revisar con Claude", systemImage: "sparkles")
                     }
                 }
                 Button(role: .destructive) { toDelete = url } label: {

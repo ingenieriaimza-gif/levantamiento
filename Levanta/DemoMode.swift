@@ -50,6 +50,24 @@ enum DemoMode {
         try? Data("listo".utf8).write(to: docs.appendingPathComponent("demo_listo.txt"))
     }
 
+    /// Fotos de ejemplo para la pantalla «Revisar con Claude».
+    static func reviewMaterial() -> ReviewMaterial {
+        let colors: [UIColor] = [.lightGray, .gray, .darkGray, .lightGray]
+        let shots = colors.enumerated().map { n, color -> ReviewShot in
+            let size = CGSize(width: 200, height: 200)
+            let data = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { ctx in
+                UIColor.brown.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                color.setFill()
+                ctx.fill(CGRect(x: 40 + n * 8, y: 60, width: 110, height: 80))
+            }
+            return ReviewShot(jpeg: data, side: ReviewMaterial.sides[n], distance: 0.35)
+        }
+        return ReviewMaterial(shots: shots, seen: ["frente", "frente derecha", "derecha", "desde arriba"],
+                              missing: ["atrás derecha", "atrás", "atrás izquierda", "izquierda", "frente izquierda"],
+                              size: "16 × 10 × 12 cm")
+    }
+
     // MARK: Datos de ejemplo por pantalla
 
     static func prepare(scene: String, engine: ScanEngine) {

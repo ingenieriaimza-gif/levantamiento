@@ -528,6 +528,28 @@ struct FrameObjectButton: View {
     }
 }
 
+/// «Revisar con Claude»: solo con un objeto encuadrado (se revisan las fotos de su caja).
+struct ClaudeReviewButton: View {
+    @ObservedObject var focus: FocusController
+    let action: () -> Void
+
+    var body: some View {
+        if !focus.zones.isEmpty {
+            Button(action: action) {
+                Label("Revisar con Claude: ¿qué falta?", systemImage: "sparkles")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(Theme.accent)
+        }
+    }
+}
+
 /// Panel minimizado (mientras escaneas): el mismo botón, redondo y flotante, a la izquierda del botón de escanear.
 struct ObjectFlankButton: View {
     @ObservedObject var focus: FocusController
