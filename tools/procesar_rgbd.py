@@ -99,7 +99,8 @@ def _vigia_atasco():
 
 def progreso(frac, etapa):
     """Línea de avance para el programa de la PC (barra, porcentaje y tiempo restante)."""
-    print(f"@@PROGRESO {max(0.0, min(1.0, frac)):.4f}|{etapa}", flush=True)
+    base = float(os.environ.get("LEVANTA_AVANCE_BASE", "0"))      # lo ya avanzado antes (pieza en la mano)
+    print(f"@@PROGRESO {base + (1 - base) * max(0.0, min(1.0, frac)):.4f}|{etapa}", flush=True)
     _vigia_atasco()
 
 

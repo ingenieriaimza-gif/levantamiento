@@ -12,6 +12,10 @@ import json
 import os
 import shutil
 import sys
+import threading
+import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -27,7 +31,7 @@ PRIMERA = np.array([[0, 1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], fl
 
 
 def avance(f, texto):
-    print(f"@@PROGRESO|{f:.3f}|{texto}", flush=True)
+    print(f"@@PROGRESO {f:.4f}|{texto}", flush=True)       # el mismo formato que lee el programa
 
 
 def mascara_piel(bgr):
@@ -128,10 +132,12 @@ def rasgos(bgr, depth_m, mask, K, sift):
     dh, dw = depth_m.shape
     gris = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     m = cv2.resize(mask.astype(np.uint8), (gris.shape[1], gris.shape[0]), interpolation=cv2.INTER_NEAREST)
-    kp, des = sift.detectAndCompute(gris, m)
+    x, y, bw, bh = cv2.boundingRect(m)                          # solo el recorte de la pieza: mucho más rápido
+    x0, y0, x1, y1 = max(x - 32, 0), max(y - 32, 0), x + bw + 32, y + bh + 32
+    kp, des = sift.detectAndCompute(gris[y0:y1, x0:x1], m[y0:y1, x0:x1]) if bw and bh else ((), None)
     if des is None or not len(kp):
         return np.zeros((0, 3)), np.zeros((0, 128), np.float32)
-    p = np.array([k.pt for k in kp])
+    p = np.array([k.pt for k in kp]) + (x0, y0)
     sx, sy = dw / gris.shape[1], dh / gris.shape[0]
     u, v = (p[:, 0] + 0.5) * sx - 0.5, (p[:, 1] + 0.5) * sy - 0.5
     ui, vi = np.clip(np.rint(u).astype(int), 0, dw - 1), np.clip(np.rint(v).astype(int), 0, dh - 1)
@@ -279,6 +285,35 @@ def _ajustar(P, mapa, T, tol=0.006):
     return T, len(a), float(np.sqrt((d ** 2).mean())) if len(d) else 1.0
 
 
+def _hipotesis(P, mapa, tp, tm, cuantas=200):
+    """Para cada terna vista/mapa calcula su giro y cuenta cuántas cintas quedan en su sitio; todas de una vez
+    (una por una en Python era lo que más tardaba con muchas cintas). Devuelve las mejores, de más a menos."""
+    if not len(tp):
+        return []
+    a, b = P[tp], mapa[tm]
+    ca, cb = a.mean(1), b.mean(1)
+    U, _, Vt = np.linalg.svd(np.swapaxes(a - ca[:, None], 1, 2) @ (b - cb[:, None]))
+    V, Ut = np.swapaxes(Vt, 1, 2), np.swapaxes(U, 1, 2)
+    V[:, :, 2] *= np.sign(np.linalg.det(V @ Ut))[:, None]
+    R = V @ Ut
+    t = cb - np.einsum("nij,nj->ni", R, ca)
+    Q = (np.einsum("nij,mj->nmi", R, P) + t[:, None]).astype(np.float32)
+    mp = mapa.astype(np.float32)
+    n2 = (mp ** 2).sum(1)
+    votos = np.zeros(len(R), int)
+    for i in range(0, len(R), 512):                     # por partes, para no pedir demasiada memoria
+        q = Q[i:i + 512].reshape(-1, 3)
+        d2 = (q ** 2).sum(1)[:, None] - 2 * q @ mp.T + n2
+        votos[i:i + 512] = (d2.min(1) < 0.006 ** 2).reshape(-1, len(P)).sum(1)
+    mejores = [i for i in np.argsort(-votos, kind="stable")[:cuantas] if votos[i] >= 4]
+    salida = []
+    for i in mejores:
+        T = np.eye(4)
+        T[:3, :3], T[:3, 3] = R[i], t[i]
+        salida.append(T)
+    return salida
+
+
 def por_cintas(P, mapa, previa, rng, sirve):
     """Giro de la toma por la posición de las cintas. sirve(T) dice si la forma de la pieza también coincide.
     Devuelve (matriz o None, cuántas cintas coinciden)."""
@@ -293,7 +328,7 @@ def por_cintas(P, mapa, previa, rng, sirve):
     # 2) desde cero: tres cintas con las mismas distancias entre sí que tres del mapa
     D = np.linalg.norm(mapa[:, None] - mapa[None], axis=2)
     dp = np.linalg.norm(P[:, None] - P[None], axis=2)
-    candidatos = []
+    ternas_p, ternas_m = [], []
     for _ in range(60):
         i, j, k = rng.choice(len(P), 3, replace=False)
         if min(dp[i, j], dp[i, k], dp[j, k]) < 0.015:
@@ -306,15 +341,11 @@ def por_cintas(P, mapa, previa, rng, sirve):
         if len(filas) > 300:
             sel = rng.choice(len(filas), 300, replace=False)
             filas, c = filas[sel], c[sel]
-        for f, m in zip(filas, c):
-            Th = _rigida(P[[i, j, k]], mapa[[a[f], b[f], m]])
-            Q = P @ Th[:3, :3].T + Th[:3, 3]
-            cerca = np.linalg.norm(Q[:, None] - mapa[None], axis=2).min(1) < 0.006
-            if cerca.sum() >= 4:
-                candidatos.append((int(cerca.sum()), len(candidatos), Th))
-    candidatos.sort(key=lambda x: (-x[0], x[1]))
+        ternas_p += [(i, j, k)] * len(filas)
+        ternas_m += list(zip(a[filas], b[filas], c))
+    candidatos = _hipotesis(P, mapa, np.array(ternas_p, int), np.array(ternas_m, int))
     probados = []
-    for _, _, Th in candidatos:
+    for Th in candidatos:
         if any(np.abs(Th - x).max() < 0.03 for x in probados):
             continue
         probados.append(Th)
@@ -487,7 +518,10 @@ class Seguidor:
                 self.con_rasgos += 1
             else:
                 T, ajuste, error = _icp(pc, modelo, self.ultima)
-                if (ajuste < 0.6 or error > 0.0025) and (not self.vivo or self.perdidas % 6 == 0):
+                # en una racha perdida, la búsqueda desde cero (muy lenta) solo de vez en cuando
+                toca = self.perdidas % 6 == 0 if self.vivo else (
+                    self.seguidas_perdidas < 3 or self.seguidas_perdidas % 5 == 0)
+                if (ajuste < 0.6 or error > 0.0025) and toca:
                     self.buscadas += 1
                     T2, a2, e2 = _icp(pc, modelo, _buscar(pc, modelo, voxel))
                     if a2 > max(ajuste, 0.65) and e2 <= 0.0022:
@@ -566,6 +600,24 @@ AVISO_MARCAS = ("La pieza tiene pocos detalles visibles. Pégale pedacitos de ci
                 "con plumón, en varias caras.")
 
 
+def en_paralelo(funcion, cosas):
+    """Como map(), usando todos los núcleos y sin juntar en memoria más que unas cuantas tomas a la vez."""
+    hilos = max(1, os.cpu_count() or 1)
+    antes = cv2.getNumThreads()
+    cv2.setNumThreads(1)                        # el reparto es por toma: que OpenCV no lance hilos encima
+    try:
+        with ThreadPoolExecutor(hilos) as ex:
+            cola = deque()
+            for c in cosas:
+                cola.append(ex.submit(funcion, c))
+                if len(cola) >= 2 * hilos:
+                    yield cola.popleft().result()
+            while cola:
+                yield cola.popleft().result()
+    finally:
+        cv2.setNumThreads(antes)
+
+
 def preparar(carpeta, voxel=0.002):
     """Crea <carpeta>/mano_procesado (escaneo equivalente con la pieza quieta) y devuelve su ruta."""
     with open(os.path.join(carpeta, "meta.json"), encoding="utf-8") as f:
@@ -583,20 +635,31 @@ def preparar(carpeta, voxel=0.002):
 
     seg = Seguidor(voxel)
     poses, datos = {}, {}
-    utiles = 0
-    for k, fr in enumerate(cuadros):
+    utiles, t_seguir, inicio = 0, 0.0, time.time()
+    propio = threading.local()                  # cada hilo con su buscador de detalles
+
+    def alistar(fr):
+        """Lo que se puede hacer con cada toma por separado: leerla, separar la pieza y buscar sus detalles."""
         nombre = os.path.join(carpeta, "frames", f"{int(fr['i']):06d}")
         bgr = cv2.imread(nombre + ".jpg", cv2.IMREAD_COLOR)
         d = np.fromfile(nombre + ".depth", dtype="<u2")
         if bgr is None or d.size != dw * dh:
-            continue
+            return None
         d = d.reshape(dh, dw).astype(np.float32) * escala
-        listo = seg.preparar(fr, bgr, d)
-        if listo is None:
+        if not hasattr(propio, "seg"):
+            propio.seg = Seguidor(voxel)
+        listo = propio.seg.preparar(fr, bgr, d)
+        return None if listo is None else (bgr, d, listo)
+
+    for k, (fr, hecho) in enumerate(zip(cuadros, en_paralelo(alistar, cuadros))):
+        if hecho is None:
             continue
+        bgr, d, listo = hecho
         utiles += 1
         pc, detalle, m, piel = listo
+        t0 = time.time()
         T = seg.agregar(pc, detalle)
+        t_seguir += time.time() - t0
         if T is not None:
             poses[k] = T
             datos[k] = (fr, bgr, d, m, piel)
@@ -608,6 +671,8 @@ def preparar(carpeta, voxel=0.002):
         poses[k] = T
     print(f"Pieza en la mano: {len(poses)} de {utiles} tomas encajaron ({seg.con_rasgos} por marcas visibles, "
           f"{seg.buscadas} se buscaron desde cero)", flush=True)
+    print(f"Tiempos: {time.time() - inicio:.0f} s en total, {t_seguir:.0f} s siguiendo el giro, "
+          f"{len(seg.mapa)} cintas reconocidas, {os.cpu_count()} núcleos", flush=True)
     if len(poses) < 10:
         raise ValueError("No se pudo seguir el giro de la pieza. Gírala más despacio, que ocupe buena parte de la "
                          "pantalla y tápala lo menos posible con los dedos.")
@@ -618,8 +683,8 @@ def preparar(carpeta, voxel=0.002):
     sal = os.path.join(carpeta, "mano_procesado")
     shutil.rmtree(sal, ignore_errors=True)
     os.makedirs(os.path.join(sal, "frames"))
-    lineas = []
-    for n, (k, T) in enumerate(sorted(poses.items())):
+    def guardar(item):
+        n, (k, T) = item
         fr, bgr, d, m, piel = datos[k]
         nombre = os.path.join(sal, "frames", f"{n:06d}")
         np.where(m, np.clip(d * 1000 + 0.5, 0, 65535), 0).astype("<u2").tofile(nombre + ".depth")
@@ -634,8 +699,10 @@ def preparar(carpeta, voxel=0.002):
         ok, enc = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
         enc.tofile(nombre + ".jpg")
         Tw = pose_mundo(T)
-        lineas.append(json.dumps({"i": n, "t": fr.get("t", n), "fx": fr["fx"], "fy": fr["fy"], "cx": fr["cx"],
+        return (json.dumps({"i": n, "t": fr.get("t", n), "fx": fr["fx"], "fy": fr["fy"], "cx": fr["cx"],
                                   "cy": fr["cy"], "w": fr["w"], "h": fr["h"], "T": Tw.T.ravel().tolist(), "kf": True}))
+
+    lineas = list(en_paralelo(guardar, list(enumerate(sorted(poses.items())))))
     with open(os.path.join(sal, "frames.jsonl"), "w", encoding="utf-8") as f:
         f.write("\n".join(lineas) + "\n")
     meta2 = dict(meta, depthUnits="mm", format="levanta-rgbd")
@@ -666,6 +733,7 @@ def main():
             del resto[i:i + 2]
     # las orillas de la pieza ya vienen recortadas toma por toma: quitar más abría huecos enormes
     os.environ["LEVANTA_ORILLAS"] = os.environ.get("LEVANTA_ORILLAS", "0")
+    os.environ["LEVANTA_AVANCE_BASE"] = "0.42"      # la barra sigue desde donde quedó, no vuelve a cero
     sys.argv = ["procesar_rgbd.py", sal, "--voxel", "0.002", "--lecturas", "3", "--sin-alinear"] + resto
     import procesar_rgbd
     return procesar_rgbd.main()
