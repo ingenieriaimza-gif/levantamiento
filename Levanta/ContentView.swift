@@ -433,7 +433,9 @@ struct ContentView: View {
 
     private var counterRow: some View {
         let count = pcMode ? engine.link.pcFrames : engine.pointCount
-        let caption = pcMode ? "Solo captura · el 3D lo hace la PC"
+        let late = pcMode && engine.link.backlogBytes > 4_000_000
+        let caption = pcMode ? (late ? "⚠️ La red va lenta y la PC va atrasada: muévete más despacio"
+                                     : "Solo captura · el 3D lo hace la PC")
             : (phoneMode ? "El STEP se arma en el iPhone" : "2 mm de cerca · 5 mm de lejos")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {

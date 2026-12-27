@@ -536,8 +536,19 @@ class Server:
             pausa = min(30.0, max(2.0, 4.0 * (time.time() - t_ini)))
             if data:
                 self.last_mesh = data
-                await self.broadcast(data)
+                await self.broadcast(data, phone=False)
                 await self.broadcast(pack(MSG_STATUS, self.status))
+                # al iPhone, una versión ligera y de vez en cuando: la completa le quitaba red y memoria
+                if self.phone is not None and time.time() - getattr(self, "_t_movil", 0) >= 8:
+                    self._t_movil = time.time()
+                    try:
+                        sucia = s.dirty
+                        ligera = await loop.run_in_executor(self.pool, s.preview_mesh, 40_000)
+                        s.dirty = s.dirty or sucia
+                        if ligera and self.session is s and self.phone is not None:
+                            await self.phone.send_bytes(ligera)
+                    except Exception as e:      # noqa: BLE001
+                        print("No se pudo mandar la vista al iPhone:", e)
 
     # ---------------------------------------------------------- trabajo en curso: ver por dentro y cancelar
 

@@ -208,10 +208,14 @@ struct ReviewView: View {
             if !direct { chooseDefault() }
             return
         }
-        if !direct { loading = "Buscando modelos en la PC…" }
+        // primero lo que ya está en el iPhone (antes, con la red cargada, no se veía nada mientras contestaba la PC)
+        if !direct {
+            if engine.pointCount > 0 || engine.lastLiveMesh != nil { chooseDefault() }
+            else { loading = "Buscando modelos en la PC…" }
+        }
         link.fetchModels { list in
             if !list.isEmpty { models = list }
-            if !direct { chooseDefault() }
+            if !direct && source == nil { chooseDefault() }
         }
     }
 

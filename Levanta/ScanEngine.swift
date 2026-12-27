@@ -1,4 +1,5 @@
 import ARKit
+import os
 import SceneKit
 import Combine
 
@@ -677,6 +678,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             DispatchQueue.main.async { self.centerDistance = d }
         }
         guard scanning, tracking, !reviewing else { return }
+        noteProgress(frame.timestamp)
         if showCloud { occluder.update(frame: frame) }
         if lostWhileScanning {
             // después de perder la ubicación solo se sigue si lo que ve el LiDAR coincide con lo ya
@@ -835,6 +837,17 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
+    private var droppedFrames = 0
+    private var lastDiagTime: TimeInterval = 0
+
+    /// Cada 10 s deja en el reporte cómo va el escaneo (si la app se cierra, se sabe en qué estado iba).
+    private func noteProgress(_ time: TimeInterval) {
+        guard time - lastDiagTime >= 10 else { return }
+        lastDiagTime = time
+        Diag.log("Escaneando: \(sums.count) puntos · memoria libre \(os_proc_available_memory() / 1_048_576) MB · "
+                 + "por enviar \(link.backlogBytes / 1_000_000) MB · cuadros no enviados \(droppedFrames)")
+    }
+
     private let hrLock = NSLock()
     private let hrQueue = DispatchQueue(label: "levanta.hr", qos: .userInitiated)
     private var hrBusy = false
@@ -846,8 +859,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// En cada foto clave pide a iOS una foto de máxima resolución (con su propia posición e intrínsecos)
     /// y la manda a la PC, que la usa para la textura. La profundidad y la fusión siguen con los cuadros normales.
     private func requestHighRes(session: ARSession, at time: TimeInterval) {
-        guard Self.highResPhotos, link.isConnected,
-              time - hrLastTime >= 0.8, link.backlogBytes <= 60_000_000 else { return }
+        guard Self.highResPhotos, link.isConnected, health.level == .normal,
+              time - hrLastTime >= 1.2, link.backlogBytes <= 8_000_000 else { return }
         hrLock.lock()
         if hrBusy { hrLock.unlock(); return }
         hrBusy = true
@@ -887,8 +900,13 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         // la profundidad de zonas que el iPhone sí mostraba como escaneadas → huecos en el modelo.
         // Ahora nunca se tiran: si la red va cargada se mandan con una foto chiquita, pero con toda su profundidad.
         let backlog = link.backlogBytes
-        if !keyframe && backlog > 150_000_000 { return }    // solo si la red está prácticamente detenida
-        let congested = !keyframe && backlog > 12_000_000
+        // Lo que no ha salido se queda en la memoria del iPhone: sin un tope bajo iOS cerraba la app y la PC
+        // mostraba lo escaneado con minutos de atraso.
+        if backlog > (keyframe ? 40_000_000 : 12_000_000) {
+            droppedFrames += 1
+            return
+        }
+        let congested = !keyframe && backlog > 4_000_000
         let big = CVPixelBufferGetWidth(frame.capturedImage) > 2500
         let sc: CGFloat = keyframe ? 1.0 : (congested ? (big ? 0.15 : 0.3) : (big ? 0.5 : 1.0))
         guard let jpg = FrameCodec.jpeg(frame, scale: sc, quality: congested ? 0.6 : 0.85),
