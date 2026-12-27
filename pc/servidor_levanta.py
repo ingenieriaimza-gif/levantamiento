@@ -100,8 +100,11 @@ class Session:
             sys.path.insert(0, TOOLS)
             from objeto_mano import Seguidor
             self.seguidor = Seguidor()
+            self.seguidor.vivo = True
             live_voxel, dmax, refiner = 0.002, 1.0, None
             info = dict(info, modo="mano", depthUnits="0.1mm")
+        # la toma más nueva que falta por acomodar, y si ya hay un cálculo en marcha
+        self.pendiente, self.siguiendo = None, False
         self.live_voxel = live_voxel
         self.dir = os.path.join(root, f"RGBD_{name}")
         os.makedirs(os.path.join(self.dir, "frames"), exist_ok=True)
@@ -147,7 +150,9 @@ class Session:
         self.dims = dims
         try:
             if self.seguidor is not None:
-                self._integrar_mano(h, jpeg, depth, dw, dh)
+                # calcular el giro tarda: no se hace aquí, porque frenaba al iPhone y llegaba 1 toma por
+                # segundo en vez de 5 (la pieza ya se había movido demasiado y no encajaba)
+                self.pendiente = (h, jpeg, depth, dw, dh)
             else:
                 self._integrate(h, jpeg, depth, conf, dw, dh)
         except Exception as e:      # noqa: BLE001 — la vista previa es un extra: el cuadro ya quedó guardado en disco
@@ -188,6 +193,18 @@ class Session:
         mm = np.where(mask, np.clip(d * 1000 + 0.5, 0, 65535), 0).astype("<u2")
         self._integrate(dict(h, T=pose_mundo(T).T.ravel().tolist()), jpeg, mm.tobytes(),
                         np.full((dh, dw), 2, np.uint8).tobytes(), dw, dh)
+
+    def seguir_pendiente(self):
+        """Acomoda la toma más nueva; las que llegaron mientras tanto quedan en disco para el modelo final."""
+        toma, self.pendiente = self.pendiente, None
+        if toma is None or self.vbg is None:
+            return
+        try:
+            self._integrar_mano(*toma)
+        except Exception as e:      # noqa: BLE001 — la vista en vivo es un extra
+            self.fallos_vivo += 1
+            if self.fallos_vivo <= 3:
+                print(f"Vista en vivo de la pieza: {str(e).splitlines()[0][:150]}", flush=True)
 
     def aviso_mano(self):
         """Lo que conviene decirle a la persona mientras mueve la pieza."""
@@ -422,7 +439,14 @@ class Server:
                             continue
                         if antes:
                             await self.send_status("Hay espacio de nuevo en la PC: se siguen guardando los cuadros")
-                        await loop.run_in_executor(self.pool, self.session.add_frame, h, jpeg, depth, conf)
+                        sesion = self.session
+                        # con la pieza en la mano, guardar va aparte para no esperar al cálculo del giro
+                        await loop.run_in_executor(None if sesion.seguidor is not None else self.pool,
+                                                   sesion.add_frame, h, jpeg, depth, conf)
+                        if sesion.seguidor is not None and not sesion.siguiendo:
+                            sesion.siguiendo = True
+                            tarea = loop.run_in_executor(self.pool, sesion.seguir_pendiente)
+                            tarea.add_done_callback(lambda _t, s=sesion: setattr(s, "siguiendo", False))
                         self.status["cuadros"] = self.session.frames
                         self.status["clave"] = self.session.keyframes
                         if self.session.seguidor is not None and self.session.frames % 8 == 0:

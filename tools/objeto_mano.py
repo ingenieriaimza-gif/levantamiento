@@ -184,6 +184,7 @@ class Seguidor:
     def __init__(self, voxel=0.002):
         o3d.utility.random.seed(7)
         self.voxel = voxel
+        self.vivo = False                   # en la vista en vivo no se puede tardar buscando en cada toma
         self.rng = np.random.default_rng(7)
         self.sift = cv2.SIFT_create(nfeatures=600, contrastThreshold=0.02)
         self.modelo, self.ultima = None, np.eye(4)
@@ -231,7 +232,7 @@ class Seguidor:
                 self.con_rasgos += 1
             else:
                 T, ajuste, error = _icp(pc, modelo, self.ultima)
-                if ajuste < 0.6 or error > 0.0025:
+                if (ajuste < 0.6 or error > 0.0025) and (not self.vivo or self.perdidas % 6 == 0):
                     self.buscadas += 1
                     T2, a2, e2 = _icp(pc, modelo, _buscar(pc, modelo, voxel))
                     if a2 > max(ajuste, 0.65) and e2 <= 0.0022:
