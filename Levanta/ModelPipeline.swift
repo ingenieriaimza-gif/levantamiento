@@ -194,7 +194,9 @@ enum ModelPipeline {
         progress(0.55, "Sacando la superficie…", true)
         var mesh = volume.extractSurface(minWeight: 2, isCancelled: isCancelled)
         if isCancelled() { throw Cancelled() }
-        if !crop.isEmpty { mesh = MeshTools.crop(mesh, boxes: crop, margin: 0.004) }
+        if !crop.isEmpty {
+            mesh = MeshTools.removeSupport(MeshTools.crop(mesh, boxes: crop, margin: 0.004), boxes: crop)
+        }
         return mesh
     }
 }

@@ -317,6 +317,19 @@ struct ContentView: View {
                 Divider().frame(height: 22)
 
                 Button {
+                    engine.flashOnScan.toggle()
+                    showToast(engine.flashOnScan ? "Flash activado: prende mientras escaneas" : "Flash apagado")
+                } label: {
+                    Image(systemName: engine.flashOnScan ? "bolt.fill" : "bolt.slash.fill")
+                        .foregroundStyle(engine.flashOnScan ? Theme.accent : Color.primary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(engine.flashOnScan ? "Flash al escanear: activado" : "Flash al escanear: apagado")
+
+                Divider().frame(height: 22)
+
+                Button {
                     engine.showCloud.toggle()
                 } label: {
                     Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
@@ -652,6 +665,7 @@ struct ScansView: View {
         var stl: URL?
         /// Carpeta de vistas con un objeto encuadrado (zonas.json): permite crear el modelo «Objeto» de máximo detalle.
         var hasBox: Bool = false
+        var onlyObject: Bool = false
     }
 
     private enum Kind {
@@ -740,7 +754,8 @@ struct ScansView: View {
                     }
                     map[u.path] = ScanInfo(size: ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file),
                                            date: modified.map { relative.localizedString(for: $0, relativeTo: Date()) } ?? "",
-                                           stl: stl, hasBox: hasBox)
+                                           stl: stl, hasBox: hasBox,
+                                           onlyObject: hasBox && ObjectCrop.onlyObject(directory: u))
                 }
                 return (map, total)
             }.value
@@ -798,7 +813,8 @@ struct ScansView: View {
             // carpeta de vistas: al tocarla se elige con cuánto detalle crear el modelo
             Menu {
                 Section("Crear el modelo STEP y STL") {
-                    ForEach(StepDetail.available(hasBox: infos[url.path]?.hasBox ?? false)) { d in
+                    ForEach(StepDetail.available(hasBox: infos[url.path]?.hasBox ?? false,
+                                                   onlyObject: infos[url.path]?.onlyObject ?? false)) { d in
                         Button(d.menuTitle) { onStep(url, d) }
                     }
                 }

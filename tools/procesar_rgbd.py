@@ -550,6 +550,19 @@ def cargar_zonas(dirs):
     return []
 
 
+def cargar_solo_objeto(dirs):
+    """«Solo objeto» en el iPhone: el modelo lleva nada más lo que está dentro de las cajas, sin piso ni alrededores."""
+    for d in dirs:
+        try:
+            with open(os.path.join(d, "zonas.json"), encoding="utf-8") as f:
+                j = json.load(f)
+            if j.get("zonas"):
+                return bool(j.get("solo"))
+        except (OSError, ValueError, AttributeError):
+            pass
+    return False
+
+
 def en_zonas(P, zonas, encoger=0.0):
     """Máscara de puntos (N×3, mundo de ARKit) dentro de alguna caja (encogida `encoger` m)."""
     m = np.zeros(len(P), bool)
@@ -815,7 +828,8 @@ def main():
                 firmas.append([0, 0])
         clave = clave_de(firmas, len(frames), len(fotos_hr), voxel, trunc, args.dmax, args.conf, args.lecturas,
                          bool(args.ia), args.sin_alinear, args.sin_completo, args.sin_filtro_borrosas, target_tex,
-                         pf["nombre"], os.environ.get("LEVANTA_ACABADO", ""), os.environ.get("LEVANTA_RONDAS_ALINEAR", ""))
+                         pf["nombre"], os.environ.get("LEVANTA_ACABADO", ""), os.environ.get("LEVANTA_RONDAS_ALINEAR", ""),
+                         json.dumps([cargar_solo_objeto(dirs), cargar_zonas(dirs)], sort_keys=True))
         ck = Avance(None if todos else args.avance, clave, log)
         if args.desde_cero:
             ck._vaciar()
@@ -839,6 +853,7 @@ def main():
                 ia = RefinadorIA()
                 log(f"IA de profundidad activa ({ia.device})")
         zonas = cargar_zonas(dirs)
+        solo = bool(zonas) and cargar_solo_objeto(dirs)
         n_detalle, zonas_det = 0, []          # zonas_det: las piezas que sí quedaron reconstruidas a 2 mm
         pcd = None
 
@@ -917,6 +932,19 @@ def main():
                               "used": used, "dropped": dropped, "n_detalle": n_detalle,
                               "zonas_det": zonas_det},
                        **malla_a_tablas(mesh))
+        if solo:
+            # los cuadros ya se unieron y alinearon con todo lo que se ve (el piso ayuda); aquí se deja solo el objeto
+            from recorte_objeto import solo_objetos
+            recortada = solo_objetos(mesh, zonas)
+            if recortada is None:
+                log("«Solo objeto»: no quedó superficie dentro de la caja; se entrega el modelo completo.")
+                solo = False
+            else:
+                log(f"«Solo objeto»: {len(recortada.triangles):,} de {len(mesh.triangles):,} triángulos "
+                    "(sin piso ni alrededores)")
+                mesh = recortada
+                if pcd is not None:
+                    pcd = pcd.select_by_index(np.flatnonzero(en_zonas(np.asarray(pcd.points), zonas)))
         A_Z = Y_UP_TO_Z_UP.copy()
         scale = 1.0
         if args.escala:
@@ -966,7 +994,7 @@ def main():
             # malla exacta descarta (en un escaneo real: 67 % -> 89 % de lo que se ve en las fotos).
             # Donde la malla exacta tiene datos se conserva tal cual; lo nuevo solo rellena lo que falta.
             tex_mesh, tex_dmax = mesh, args.dmax
-            if not args.sin_completo:
+            if not args.sin_completo and not solo:      # «completar» volvería a traer el piso
                 try:
                     celdas2, _ = celdas_ocupadas(meta, frames, max(args.dmax, 5.0), 1, pose_matrix)
                     v2 = elegir_voxel(celdas2, max(1.5 * voxel, 0.006), target_tex)
@@ -993,7 +1021,8 @@ def main():
             from paralelo import tapar_huecos, limpiar_orillas, taubin_paralelo
             # acabado del modelo con fotos (el que se ve en Navisworks): orillas sin fleco, sin pedazos
             # sueltos, sin agujeros chicos y superficies más lisas (el LiDAR deja ondas de 1–2 mm)
-            modo = os.environ.get("LEVANTA_ACABADO", "poisson")       # superficie continua (como las apps comerciales)
+            # (en «solo objeto» no: la superficie continua se arma con celdas de 6 mm y borraría el detalle de 2 mm)
+            modo = "normal" if solo else os.environ.get("LEVANTA_ACABADO", "poisson")       # superficie continua
             continua = None
             if modo == "poisson":
                 from paralelo import superficie_continua
@@ -1031,12 +1060,13 @@ def main():
                     tex_mesh.compute_vertex_normals()
                     target_tex = len(tex_mesh.triangles) + 1
                     del fuera, dentro
-            if os.environ.get("LEVANTA_ESCUADRAR", "1") != "0" and len(tex_mesh.triangles):
+            if not solo and os.environ.get("LEVANTA_ESCUADRAR", "1") != "0" and len(tex_mesh.triangles):
                 phi = rumbo_de_paredes(tex_mesh)       # con la malla final que se entrega
                 A_Z = Y_UP_TO_Z_UP @ giro_vertical(phi)        # paredes paralelas a los ejes X e Y
                 log(f"Escuadrado: el escaneo estaba girado {np.degrees(phi):.2f}° respecto a sus paredes; se endereza")
             try:
-                verif = verificar_exactitud(tex_mesh, meta, frames, cargar_medidas(dirs), scale)
+                # (en «solo objeto» no se verifica: casi todo lo que ven las fotos ya no está en el modelo)
+                verif = None if solo else verificar_exactitud(tex_mesh, meta, frames, cargar_medidas(dirs), scale)
             except Exception as e:      # noqa: BLE001 — la verificación nunca debe impedir entregar el modelo
                 log(f"  (verificación omitida: {e})")
             volcar = os.environ.get("LEVANTA_VOLCAR")       # para pruebas: guarda la malla y las fotos que entran al texturizado

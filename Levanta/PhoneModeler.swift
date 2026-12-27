@@ -36,8 +36,10 @@ enum StepDetail: String, CaseIterable, Identifiable {
     var needsBox: Bool { self == .object }
 
     /// Los niveles que se ofrecen: el del objeto solo si hay una caja encuadrada.
-    static func available(hasBox: Bool) -> [StepDetail] {
-        allCases.filter { hasBox || !$0.needsBox }
+    /// Con «Solo objeto» y una caja, el único modelo que tiene sentido es el del objeto.
+    static func available(hasBox: Bool, onlyObject: Bool = false) -> [StepDetail] {
+        if hasBox && onlyObject { return [.object] }
+        return allCases.filter { hasBox || !$0.needsBox }
     }
 
     /// Cuánto se agranda el vóxel respecto al que elige el programa. Con un vóxel más grueso el modelo ya es liviano

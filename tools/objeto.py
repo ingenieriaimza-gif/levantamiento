@@ -19,41 +19,10 @@ import open3d as o3d
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import procesar_rgbd as P      # noqa: E402
+from recorte_objeto import quitar_apoyo      # noqa: E402
 
 LADOS = ["frente", "frente derecha", "derecha", "atrás derecha", "atrás", "atrás izquierda", "izquierda",
          "frente izquierda"]
-
-
-def quitar_mesa(mesh, centro, medio, holgura=0.004):
-    """Quita la superficie de apoyo: el plano horizontal, bajo el centro de la caja, que llega hasta sus orillas
-    (las caras del propio objeto no llegan, porque la caja lleva margen). Devuelve (malla, altura del apoyo o None)."""
-    F, V = np.asarray(mesh.triangles), np.asarray(mesh.vertices)
-    if len(F) == 0:
-        return mesh, None
-    mesh.compute_triangle_normals()
-    N = np.asarray(mesh.triangle_normals)
-    cen = V[F].mean(1)
-    plano = (N[:, 1] > 0.9) & (cen[:, 1] < centro[1])
-    orilla = (np.abs(cen[:, 0] - centro[0]) > medio[0] - 0.012) | (np.abs(cen[:, 2] - centro[2]) > medio[2] - 0.012)
-    if (plano & orilla).sum() < 30:
-        return mesh, None
-    y = cen[plano & orilla, 1]
-    paso = 0.003
-    cuentas, bordes = np.histogram(y, bins=max(1, int(math.ceil((y.max() - y.min()) / paso)) + 1),
-                                   range=(y.min(), y.min() + paso * (math.ceil((y.max() - y.min()) / paso) + 1)))
-    k = int(cuentas.argmax())
-    apoyo = float(np.median(y[(y >= bordes[k] - paso) & (y <= bordes[k + 1] + paso)]))
-    limpia = o3d.geometry.TriangleMesh(mesh)
-    limpia.remove_triangles_by_mask(cen[:, 1] < apoyo + holgura)
-    limpia.remove_unreferenced_vertices()
-    if len(limpia.triangles) == 0:
-        return mesh, None
-    # quitar los restos sueltos que deja el borde de la mesa
-    ids, cuantos, _ = limpia.cluster_connected_triangles()
-    ids, cuantos = np.asarray(ids), np.asarray(cuantos)
-    limpia.remove_triangles_by_mask(cuantos[ids] < max(50, 0.05 * cuantos.max()))
-    limpia.remove_unreferenced_vertices()
-    return limpia, apoyo
 
 
 def fotos(frames, centro, medio, salida, cuantas=6):
@@ -163,7 +132,7 @@ def preparar(carpeta, voxel=0.002):
         info["malla"] = None
         info["aviso"] = "Muy pocas tomas de cerca para reconstruir el objeto; escanéalo más, a menos de 1 m."
     else:
-        limpia, apoyo = quitar_mesa(fino, centro, medio)
+        limpia, apoyo = quitar_apoyo(fino, centro, medio)
         # ARKit (Y arriba) -> Z arriba, mm, origen al centro de la base del objeto
         limpia.transform(P.Y_UP_TO_Z_UP)
         limpia.scale(1000.0, center=(0, 0, 0))

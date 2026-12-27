@@ -54,7 +54,7 @@ struct PhoneFinishButton: View {
         .buttonStyle(HUDProminentButtonStyle())
         .disabled(engine.keyframeCount < 3 || engine.modeler.isRunning)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
-            ForEach(StepDetail.available(hasBox: !focus.zones.isEmpty)) { d in
+            ForEach(StepDetail.available(hasBox: !focus.zones.isEmpty, onlyObject: focus.onlyObject)) { d in
                 Button(d.menuTitle) { engine.finishOnPhone(detail: d) }
             }
             Button("Seguir escaneando", role: .cancel) {}

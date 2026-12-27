@@ -8,7 +8,16 @@ import Combine
 final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     // MARK: Estado visible en la interfaz (solo se modifica en el hilo principal)
-    @Published var isScanning = false
+    @Published var isScanning = false {
+        didSet { if isScanning != oldValue { updateTorch() } }
+    }
+    /// Flash: se deja activado antes de escanear; la linterna prende solo mientras se escanea.
+    @Published var flashOnScan = UserDefaults.standard.bool(forKey: "flashAlEscanear") {
+        didSet {
+            UserDefaults.standard.set(flashOnScan, forKey: "flashAlEscanear")
+            if isScanning { updateTorch() }
+        }
+    }
     @Published var pointCount = 0
     @Published var trackingText = "Preparando…"
     @Published var trackingOK = false
@@ -374,9 +383,13 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let start = !isScanning
         isScanning = start
         if !start { guide = nil }
-        if start && sharpCapture { CameraTuning.apply(sharp: true) }
+        // (con flash, la exposición se fija después de que prende: ver updateTorch)
+        if start && sharpCapture && !flashOnScan { CameraTuning.apply(sharp: true) }
         let phone = processMode == .phone
-        if start && link.isConnected && !phone { link.sendStart(name: currentSessionName()) }
+        if start && link.isConnected && !phone {
+            link.sendStart(name: currentSessionName())
+            sendZones(focus.current())          // por si el objeto se encuadró antes de conectar
+        }
         let voxel = Float(voxelSizeCm / 100.0)
         let depth = Float(maxDepth)
         let conf: UInt8 = highConfidenceOnly ? 2 : 1
@@ -408,6 +421,33 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             self.activeMinConfidence = conf
             self.activeMinObs = minObs
             self.scanning = start
+        }
+    }
+
+    /// Prende la linterna mientras se escanea (si el flash está activado) y la apaga al parar.
+    /// La exposición fija se ajusta ya con la luz prendida; si no, las fotos saldrían quemadas u oscuras.
+    private func updateTorch() {
+        let on = isScanning && flashOnScan
+        guard let device = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera,
+              device.hasTorch else { return }
+        let was = device.torchMode == .on
+        guard on || was else { return }
+        CameraTuning.apply(sharp: false)
+        do {
+            try device.lockForConfiguration()
+            if on && device.isTorchAvailable {
+                try? device.setTorchModeOn(level: 0.7)        // a tope calienta más y brilla en piezas lisas
+            } else {
+                device.torchMode = .off
+            }
+            device.unlockForConfiguration()
+        } catch {
+            statusMessage = "No se pudo usar el flash."
+        }
+        if isScanning && sharpCapture {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                if let self, self.isScanning { CameraTuning.apply(sharp: true) }
+            }
         }
     }
 
@@ -447,7 +487,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// grabación: las cajas que se encuadraron antes de empezar a escanear también quedan guardadas.
     private func persistZones(_ zones: [FocusZone]) {
         guard let dir = recorder.directory,
-              let data = try? JSONSerialization.data(withJSONObject: ["zonas": zones.map { $0.json }]) else { return }
+              let data = try? JSONSerialization.data(withJSONObject: ["zonas": zones.map { $0.json },
+                                                                     "solo": focus.onlyObject] as [String: Any]) else { return }
         try? data.write(to: dir.appendingPathComponent(ObjectCrop.fileName), options: .atomic)
     }
 
@@ -463,7 +504,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     func sendZones(_ zones: [FocusZone]) {
         guard link.isConnected else { return }
-        if let d = FrameCodec.pack(kind: 6, header: ["zonas": zones.map { $0.json }]) { link.send(d, important: true) }
+        if let d = FrameCodec.pack(kind: 6, header: ["zonas": zones.map { $0.json }, "solo": focus.onlyObject] as [String: Any]) { link.send(d, important: true) }
     }
 
     func reset() {
@@ -1006,7 +1047,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
-        DispatchQueue.main.async { self.trackingHint = nil }
+        DispatchQueue.main.async {
+            self.trackingHint = nil
+            self.updateTorch()          // iOS apaga la linterna al salir de la app
+        }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -1686,6 +1730,23 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let r2 = fineDrawRadius * fineDrawRadius
         let fineOn = !fineSums.isEmpty
         let clip = !only.isEmpty
+        // «Solo objeto»: el piso o la mesa dentro de la caja tampoco se dibuja
+        var floors: [(CropBox, Float)] = []
+        if clip {
+            for box in only {
+                var near: [SIMD3<Float>] = []
+                for j in 0..<n where counts[j] >= minObs {
+                    let p = sums[j] / Float(counts[j])
+                    if box.contains(p, margin: 0.015) { near.append(p) }
+                }
+                if let y = ObjectCrop.supportHeight(near, box: box) { floors.append((box, y)) }
+            }
+        }
+        @inline(__always) func visible(_ p: SIMD3<Float>) -> Bool {
+            if !clip { return true }
+            if !ObjectCrop.contains(only, p, margin: 0.008) { return false }
+            return !floors.contains { $0.0.contains(p, margin: 0.015) && p.y < $0.1 + 0.008 }
+        }
         // en «solo captura» la capa de 2 mm existe solo dentro de las cajas: lo demás de cerca se sigue dibujando grueso
         let fineEverywhere = !lightMode
         let fineBoxes: [CropBox] = fineEverywhere ? [] : focus.current().map { $0.box }
@@ -1695,7 +1756,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             if cnt >= minObs {
                 let k = Float(cnt)
                 let pt = sums[i] / k
-                if clip && !ObjectCrop.contains(only, pt, margin: 0.015) {
+                if !visible(pt) {
                     i += step
                     continue
                 }
@@ -1716,7 +1777,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             for j in Swift.stride(from: 0, to: archSums.count, by: aStep) {
                 let k = Float(archCounts[j])
                 let pa = archSums[j] / k
-                if clip && !ObjectCrop.contains(only, pa, margin: 0.015) { continue }
+                if !visible(pa) { continue }
                 add(pa, coverage ? qcol[Int(archQuality[j])] : archColors[j] / (k * 255), 1)
             }
         }
@@ -1727,7 +1788,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         nearIdx.reserveCapacity(min(fineSums.count, fineBudget * 2))
         for j in 0..<fineSums.count where fineCounts[j] >= fineMin {
             let pf = fineSums[j] / Float(fineCounts[j])
-            if simd_distance_squared(pf, cam) < r2 && (!clip || ObjectCrop.contains(only, pf, margin: 0.015)) {
+            if simd_distance_squared(pf, cam) < r2 && visible(pf) {
                 nearIdx.append(Int32(j))
             }
         }

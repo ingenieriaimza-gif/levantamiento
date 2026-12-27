@@ -346,7 +346,7 @@ class Server:
                             self.revisar_disco(forzar=True)
                             if getattr(self, "zones", None):      # piezas marcadas antes de empezar a grabar
                                 with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
-                                    json.dump({"zonas": self.zones}, f)
+                                    json.dump({"zonas": self.zones, "solo": getattr(self, "solo", False)}, f)
                             await self.send_status(f"Escaneo iniciado: {name}")
                         else:
                             await self.send_status("Escaneo reanudado")
@@ -380,9 +380,10 @@ class Server:
                         # piezas enfocadas en el iPhone: se reconstruyen a 2 mm al crear el modelo
                         zonas = [z for z in h.get("zonas", []) if "centro" in z and "medio" in z][:50]
                         self.zones = zonas
+                        self.solo = bool(h.get("solo"))
                         if self.session is not None:
                             with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
-                                json.dump({"zonas": zonas}, f)
+                                json.dump({"zonas": zonas, "solo": self.solo}, f)
                         if zonas:
                             await self.send_status(f"Piezas enfocadas: {', '.join(z.get('nombre', '') for z in zonas)}")
                     elif kind == MSG_MEASURES:

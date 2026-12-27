@@ -60,6 +60,32 @@ enum MeshTools {
         return compact(out)
     }
 
+    /// Deja solo el objeto: quita los triángulos que están al nivel del piso o la mesa de cada caja.
+    static func removeSupport(_ mesh: TriMesh, boxes: [CropBox], clearance: Float = 0.005) -> TriMesh {
+        let nv = mesh.vertices.count
+        let floors: [(CropBox, Float)] = boxes.compactMap { box in
+            ObjectCrop.supportHeight(mesh.vertices, box: box).map { (box, $0) }
+        }
+        if floors.isEmpty { return mesh }
+        var out = TriMesh()
+        out.vertices = mesh.vertices
+        out.triangles.reserveCapacity(mesh.triangles.count)
+        var t = 0
+        while t + 2 < mesh.triangles.count {
+            let ia = mesh.triangles[t], ib = mesh.triangles[t + 1], ic = mesh.triangles[t + 2]
+            t += 3
+            let a = Int(ia), b = Int(ib), c = Int(ic)
+            if a < 0 || b < 0 || c < 0 || a >= nv || b >= nv || c >= nv { continue }
+            let p = (mesh.vertices[a] + mesh.vertices[b] + mesh.vertices[c]) / 3
+            if floors.contains(where: { $0.0.contains(p, margin: 0.004) && p.y < $0.1 + clearance }) { continue }
+            out.triangles.append(ia)
+            out.triangles.append(ib)
+            out.triangles.append(ic)
+        }
+        // si casi no queda nada, el objeto es tan plano como el piso: mejor no tocarlo
+        return out.triangles.count < 300 ? mesh : compact(out)
+    }
+
     @inline(__always) private static func edgeKey(_ a: Int32, _ b: Int32) -> UInt64 {
         let lo = UInt64(UInt32(Swift.min(a, b)))
         let hi = UInt64(UInt32(Swift.max(a, b)))

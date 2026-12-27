@@ -47,7 +47,10 @@ final class FocusController: ObservableObject {
     @Published private(set) var selectedID: String?
     /// «Solo objeto»: en la cámara se ve únicamente lo que está dentro de las cajas (el objeto se arma limpio, sin el fondo).
     @Published var onlyObject: Bool = (UserDefaults.standard.object(forKey: "soloObjeto") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(onlyObject, forKey: "soloObjeto") }
+        didSet {
+            UserDefaults.standard.set(onlyObject, forKey: "soloObjeto")
+            onChange?(zones)          // la PC y el escaneo guardado deben saberlo
+        }
     }
 
     /// Se llama al cambiar la lista (para mandarla a la PC y guardarla con el escaneo).

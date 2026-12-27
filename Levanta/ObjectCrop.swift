@@ -42,6 +42,34 @@ enum ObjectCrop {
         return out
     }
 
+    /// «Solo objeto»: el usuario quiere nada más lo de adentro de las cajas.
+    static func onlyObject(directory: URL) -> Bool {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent(fileName)),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return (obj["solo"] as? Bool) ?? false
+    }
+
+    /// Altura del piso o la mesa donde está apoyado el objeto: la altura más repetida entre los puntos que quedan
+    /// bajo el centro de la caja y junto a sus orillas (ahí ya no hay objeto, porque la caja lleva margen).
+    static func supportHeight(_ points: [SIMD3<Float>], box: CropBox, minPoints: Int = 20) -> Float? {
+        let step: Float = 0.004
+        var bins: [Int: (count: Int, sum: Float)] = [:]
+        for p in points where box.contains(p, margin: 0.004) && p.y < box.center.y {
+            let d = simd_abs(p - box.center)
+            guard d.x > box.half.x - 0.015 || d.z > box.half.z - 0.015 else { continue }
+            let k = Int((p.y / step).rounded())
+            let b = bins[k] ?? (0, 0)
+            bins[k] = (b.count + 1, b.sum + p.y)
+        }
+        guard let best = bins.max(by: { $0.value.count < $1.value.count }) else { return nil }
+        var count = 0
+        var sum: Float = 0
+        for k in (best.key - 1)...(best.key + 1) {
+            if let b = bins[k] { count += b.count; sum += b.sum }
+        }
+        return count >= minPoints ? sum / Float(count) : nil
+    }
+
     /// ¿El punto cae dentro de alguna de las cajas (agrandadas `margin` metros)?
     @inline(__always)
     static func contains(_ boxes: [CropBox], _ p: SIMD3<Float>, margin: Float = 0) -> Bool {
