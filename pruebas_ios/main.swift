@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // Prueba, en una Mac, del mismo código de modelado que corre en el iPhone (Levanta/ModelPipeline.swift y
 // los archivos que usa). Lee una carpeta de vistas con el formato de la app, arma el modelo con varios
