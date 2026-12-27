@@ -345,10 +345,11 @@ struct ContentView: View {
             if panelExpanded {
                 VStack(spacing: 14) {
                     if phoneMode {
-                        PhoneFinishButton(engine: engine)
+                        PhoneFinishButton(engine: engine, focus: engine.focus)
                     } else if engine.streamToPC {
                         PCFinishButton(engine: engine, link: engine.link)
                     }
+                    FrameObjectButton(focus: engine.focus) { frameObject() }
                     shortcutsRow
                 }
                 .transition(.opacity)
@@ -362,6 +363,15 @@ struct ContentView: View {
 
     private func togglePanel() {
         withAnimation(.snappy(duration: 0.3)) { panelExpanded.toggle() }
+    }
+
+    /// Botón «Encuadrar objeto» del panel: el siguiente toque en la cámara le pone su caja al objeto. Para poder tocarlo se
+    /// necesita ver la cámara, así que el panel se minimiza.
+    private func frameObject() {
+        engine.toggleFraming()
+        if engine.focus.framing {
+            withAnimation(.snappy(duration: 0.3)) { panelExpanded = false }
+        }
     }
 
     /// El modo se elige antes de empezar; mientras escaneas queda fijo y el texto de abajo del contador dice cuál es.
@@ -403,13 +413,21 @@ struct ContentView: View {
     private var controlsRow: some View {
         // Borrar y Guardar solo con el panel extendido y sin escanear (si no, ni se ven ni responden al toque)
         let flanks = panelExpanded && !engine.isScanning
+        // minimizado, en lugar de Borrar queda el botón de encuadrar un objeto (flotante)
+        let objectFlank = !panelExpanded
         return HStack(alignment: .center) {
-            HUDRoundAction(title: "Borrar", symbol: "trash") { confirmReset = true }
-                .disabled(engine.isScanning)
-                .opacity(flanks ? 1 : 0)
-                .allowsHitTesting(flanks)
-                .accessibilityHidden(!flanks)
-                .frame(maxWidth: .infinity)
+            ZStack {
+                HUDRoundAction(title: "Borrar", symbol: "trash") { confirmReset = true }
+                    .disabled(engine.isScanning)
+                    .opacity(flanks ? 1 : 0)
+                    .allowsHitTesting(flanks)
+                    .accessibilityHidden(!flanks)
+                ObjectFlankButton(focus: engine.focus) { engine.toggleFraming() }
+                    .opacity(objectFlank ? 1 : 0)
+                    .allowsHitTesting(objectFlank)
+                    .accessibilityHidden(!objectFlank)
+            }
+            .frame(maxWidth: .infinity)
 
             RecordButton(recording: engine.isScanning) { engine.toggleScanning() }
                 .disabled(!engine.lidarAvailable)
@@ -502,7 +520,7 @@ struct ARContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         // (en el modo de demostración de las capturas automáticas no hay cámara: se dibuja un fondo de ejemplo)
-        if DemoMode.isOn { return DemoBackdrop() }
+        if DemoMode.isOn { return demoBackdrop(engine: engine) }
         return engine.makeView()
     }
 
@@ -607,6 +625,8 @@ struct ScansView: View {
         var date: String
         /// El STL que se puede ver en 3D: el propio archivo, o el que acompaña a un STEP (mismo nombre).
         var stl: URL?
+        /// Carpeta de vistas con un objeto encuadrado (zonas.json): permite crear el modelo «Objeto» de máximo detalle.
+        var hasBox: Bool = false
     }
 
     private enum Kind {
@@ -679,18 +699,21 @@ struct ScansView: View {
                     total += b
                     let modified = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
                     var stl: URL?
+                    var hasBox = false
                     switch u.pathExtension.lowercased() {
                     case "stl":
                         stl = u
                     case "step":
                         let candidate = u.deletingPathExtension().appendingPathExtension("stl")
                         if FileManager.default.fileExists(atPath: candidate.path) { stl = candidate }
-                    default:
+                    case "ply", "zip":
                         break
+                    default:
+                        hasBox = !ObjectCrop.load(directory: u).isEmpty
                     }
                     map[u.path] = ScanInfo(size: ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file),
                                            date: modified.map { relative.localizedString(for: $0, relativeTo: Date()) } ?? "",
-                                           stl: stl)
+                                           stl: stl, hasBox: hasBox)
                 }
                 return (map, total)
             }.value
@@ -748,7 +771,7 @@ struct ScansView: View {
             // carpeta de vistas: al tocarla se elige con cuánto detalle crear el modelo
             Menu {
                 Section("Crear el modelo STEP y STL") {
-                    ForEach(StepDetail.allCases) { d in
+                    ForEach(StepDetail.available(hasBox: infos[url.path]?.hasBox ?? false)) { d in
                         Button(d.menuTitle) { onStep(url, d) }
                     }
                 }

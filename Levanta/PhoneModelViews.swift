@@ -38,6 +38,8 @@ struct ProcessModePicker: View {
 
 struct PhoneFinishButton: View {
     @ObservedObject var engine: ScanEngine
+    /// Se observa aparte: la opción «Objeto» aparece cuando hay una caja encuadrada.
+    @ObservedObject var focus: FocusController
     @State private var confirm = false
 
     var body: some View {
@@ -52,7 +54,7 @@ struct PhoneFinishButton: View {
         .buttonStyle(HUDProminentButtonStyle())
         .disabled(engine.keyframeCount < 3 || engine.modeler.isRunning)
         .confirmationDialog("¿Terminar el escaneo?", isPresented: $confirm, titleVisibility: .visible) {
-            ForEach(StepDetail.allCases) { d in
+            ForEach(StepDetail.available(hasBox: !focus.zones.isEmpty)) { d in
                 Button(d.menuTitle) { engine.finishOnPhone(detail: d) }
             }
             Button("Seguir escaneando", role: .cancel) {}
@@ -178,7 +180,12 @@ struct PhoneModelSheet: View {
                 }
                 Section {
                     LabeledContent("Archivo", value: out.stepURL.deletingPathExtension().lastPathComponent)
-                    LabeledContent("Caras", value: countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
+                    if out.detail == .object, out.stlURL != nil {
+                        LabeledContent("Caras del STL", value: countText(out.stlFaces) + " (máximo detalle)")
+                        LabeledContent("Caras del STEP", value: countText(out.faces) + " (ligero, abre rápido)")
+                    } else {
+                        LabeledContent("Caras", value: countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
+                    }
                     LabeledContent("Archivo STEP", value: sizeText(out.bytes))
                     if out.stlURL != nil { LabeledContent("Archivo STL", value: sizeText(out.stlBytes)) }
                     LabeledContent("Tamaño", value: out.dimensions)

@@ -22,6 +22,12 @@ enum DemoMode {
     /// Las escenas "...-abierto" dejan el panel de abajo extendido aunque se esté escaneando; "...-min" lo minimizan.
     static var keepsPanelOpen: Bool { scene?.hasSuffix("-abierto") == true }
 
+    /// Las escenas «puntos…» y «objeto-…» se dibujan con SceneKit de verdad (los mismos puntos y la misma caja que la cámara).
+    static func usesPointsView(_ scene: String) -> Bool {
+        let b = baseScene(scene)
+        return b == "puntos" || b.hasPrefix("objeto-")
+    }
+
     /// El nombre de la escena sin los sufijos de estado del panel.
     static func baseScene(_ scene: String) -> String {
         for suffix in ["-abierto", "-min"] where scene.hasSuffix(suffix) {
@@ -73,6 +79,33 @@ enum DemoMode {
             engine.personInView = true
             engine.holdingStill = true
             engine.guide = ScanGuide(kind: .ok, text: "Esta vista 72 % · buena distancia, muévete despacio")
+        case "puntos":
+            // escaneando el objeto de cerca: los puntos de 2 mm sobre la cámara atenuada
+            engine.processMode = .phone
+            engine.isScanning = true
+            engine.pointCount = 412_000
+            engine.keyframeCount = 38
+            engine.centerDistance = 0.39
+            engine.guide = ScanGuide(kind: .ok, text: "Esta vista 64 % · buena distancia, muévete despacio")
+        case "objeto-encuadrar":
+            // esperando el toque que encuadra el objeto
+            engine.processMode = .phone
+            engine.isScanning = true
+            engine.pointCount = 412_000
+            engine.keyframeCount = 38
+            engine.centerDistance = 0.39
+            engine.focus.demoFraming()
+        case "objeto-caja":
+            // el objeto ya encuadrado: solo se ve lo de adentro de la caja
+            engine.processMode = .phone
+            engine.isScanning = true
+            engine.pointCount = 412_000
+            engine.keyframeCount = 52
+            engine.centerDistance = 0.39
+            let zone = FocusZone(id: "demo1", name: "Objeto 1", center: DemoPointsView.objCenter, half: DemoPointsView.boxHalf)
+            engine.focus.demoSet([zone])
+            engine.zoneProgress = ["demo1": 46]
+            engine.guide = ScanGuide(kind: .ok, text: "Objeto 1 46 % · buena distancia · rodéalo por la derecha")
         case "reposo-iphone":
             engine.processMode = .phone
             engine.pointCount = 640_000
@@ -230,6 +263,12 @@ enum DemoMode {
 }
 
 // MARK: - Fondo que imita la cámara (con una nube de puntos de ejemplo)
+
+/// Fondo de las capturas de demostración: la escena de SceneKit para «puntos» y «objeto-…», o el fondo de ejemplo.
+func demoBackdrop(engine: ScanEngine) -> UIView {
+    if let scene = DemoMode.scene, DemoMode.usesPointsView(scene) { return DemoPointsView(engine: engine, scene: scene) }
+    return DemoBackdrop()
+}
 
 final class DemoBackdrop: UIView {
     override init(frame: CGRect) {

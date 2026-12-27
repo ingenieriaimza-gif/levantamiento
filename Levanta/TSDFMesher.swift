@@ -155,7 +155,9 @@ final class TSDFVolume {
     }
 
     /// Suma un cuadro de profundidad (metros, 0 = sin dato) al volumen.
-    func integrate(depth z: [Float], frame f: SavedFrame) {
+    /// Con `crop` (cajas de objetos encuadrados) solo se reservan bloques para lo que cae dentro de alguna caja
+    /// (agrandada `cropMargin`): el volumen queda del tamaño del objeto y se puede usar un vóxel mucho más fino.
+    func integrate(depth z: [Float], frame f: SavedFrame, crop: [CropBox] = [], cropMargin: Float = 0.012) {
         frameStamp += 1
         let vd = Double(voxel)
         let td = Double(trunc)
@@ -173,6 +175,16 @@ final class TSDFVolume {
                 if zv > 0 {
                     let dirX = (Double(x) - f.cx) / f.fx
                     let dirY = -(Double(y) - f.cy) / f.fy
+                    var wanted = true
+                    if !crop.isEmpty {
+                        // punto de la superficie en el mundo: solo cuenta si cae dentro de alguna caja
+                        let sxc = dirX * zv, syc = dirY * zv, szc = -zv
+                        let sx = f.c0.x * sxc + f.c1.x * syc + f.c2.x * szc + f.t.x
+                        let sy = f.c0.y * sxc + f.c1.y * syc + f.c2.y * szc + f.t.y
+                        let sz = f.c0.z * sxc + f.c1.z * syc + f.c2.z * szc + f.t.z
+                        wanted = ObjectCrop.contains(crop, SIMD3<Float>(Float(sx), Float(sy), Float(sz)), margin: cropMargin)
+                    }
+                    if wanted {
                     for oi in 0..<3 {
                         let dd = Swift.max(zv + Double(oi - 1) * td, 0.05)
                         let cxp = dirX * dd, cyp = dirY * dd, czp = -dd
@@ -197,6 +209,7 @@ final class TSDFVolume {
                             lastTouched[Int(idx)] = frameStamp
                             touched.append(idx)
                         }
+                    }
                     }
                 }
                 x += 2
@@ -405,7 +418,8 @@ final class TSDFVolume {
 enum VoxelPlanner {
 
     /// Área aproximada de superficie escaneada (m²): celdas de 2 cm tocadas por una muestra de los cuadros.
-    static func estimateArea(frames: [SavedFrame], isCancelled: (() -> Bool)? = nil) -> Double {
+    /// Con `crop` solo cuenta lo que cae dentro de las cajas de los objetos encuadrados.
+    static func estimateArea(frames: [SavedFrame], crop: [CropBox] = [], isCancelled: (() -> Bool)? = nil) -> Double {
         var cells = Set<Int64>()
         var k = 0
         while k < frames.count {
@@ -425,6 +439,10 @@ enum VoxelPlanner {
                         let px = f.c0.x * xc + f.c1.x * yc + f.c2.x * zc + f.t.x
                         let py = f.c0.y * xc + f.c1.y * yc + f.c2.y * zc + f.t.y
                         let pz = f.c0.z * xc + f.c1.z * yc + f.c2.z * zc + f.t.z
+                        if !crop.isEmpty && !ObjectCrop.contains(crop, SIMD3<Float>(Float(px), Float(py), Float(pz)), margin: 0.01) {
+                            x += 4
+                            continue
+                        }
                         let gx = Int((px / 0.02).rounded(.down))
                         let gy = Int((py / 0.02).rounded(.down))
                         let gz = Int((pz / 0.02).rounded(.down))
@@ -446,6 +464,17 @@ enum VoxelPlanner {
         let vTri = (2.3 * a / quadBudget).squareRoot()
         let vMem = (10.5 * a / maxVoxels).squareRoot()
         return Float(Swift.min(0.03, Swift.max(0.004, Swift.max(vTri, vMem))))
+    }
+
+    /// Vóxel de un objeto encuadrado: lo más fino que da el LiDAR (2 mm; a 30–60 cm cada lectura cubre 1.5–2.5 mm y
+    /// menos que eso sería solo ruido), y más grueso si la caja es grande (para que quepa en memoria y la malla sea manejable).
+    static func chooseObjectVoxel(area: Double) -> Float {
+        let a = Swift.max(area, 0.01)
+        let quadBudget = 1_000_000.0         // celdas con superficie que se aceptan en un objeto (~2 millones de triángulos)
+        let maxVoxels = 24_000_000.0
+        let vTri = (2.3 * a / quadBudget).squareRoot()
+        let vMem = (10.5 * a / maxVoxels).squareRoot()
+        return Float(Swift.min(0.012, Swift.max(0.002, Swift.max(vTri, vMem))))
     }
 
     /// Bloques que habrá que reservar (para no copiar los arreglos al crecer).

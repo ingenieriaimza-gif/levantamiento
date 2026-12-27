@@ -14,15 +14,30 @@ enum StepDetail: String, CaseIterable, Identifiable {
     case light
     case normal
     case detailed
+    /// Objeto encuadrado: solo lo de adentro de la caja, con vóxel de 2 mm (STL con todo el detalle y STEP ligero).
+    case object
 
     var id: String { rawValue }
 
+    /// Caras del modelo (en un objeto, las del STL: el STEP lleva `stepFaces`).
     var targetFaces: Int {
         switch self {
         case .light: return 15_000
         case .normal: return 50_000
         case .detailed: return 150_000
+        case .object: return 400_000
         }
+    }
+
+    /// Caras del STEP cuando el STL lleva más (objeto): un CAD tarda mucho en abrir un STEP de cientos de miles de caras.
+    var stepFaces: Int? { self == .object ? 40_000 : nil }
+
+    /// Este nivel solo se puede si el escaneo tiene un objeto encuadrado.
+    var needsBox: Bool { self == .object }
+
+    /// Los niveles que se ofrecen: el del objeto solo si hay una caja encuadrada.
+    static func available(hasBox: Bool) -> [StepDetail] {
+        allCases.filter { hasBox || !$0.needsBox }
     }
 
     /// Cuánto se agranda el vóxel respecto al que elige el programa. Con un vóxel más grueso el modelo ya es liviano
@@ -34,6 +49,7 @@ enum StepDetail: String, CaseIterable, Identifiable {
         case .light: return 3.0
         case .normal: return 1.5
         case .detailed: return 1.0
+        case .object: return 1.0
         }
     }
 
@@ -42,6 +58,7 @@ enum StepDetail: String, CaseIterable, Identifiable {
         case .light: return "ligero"
         case .normal: return "normal"
         case .detailed: return "detallado"
+        case .object: return "objeto"
         }
     }
 
@@ -50,6 +67,7 @@ enum StepDetail: String, CaseIterable, Identifiable {
         case .light: return "Ligero"
         case .normal: return "Normal"
         case .detailed: return "Detallado"
+        case .object: return "Objeto"
         }
     }
 
@@ -58,6 +76,7 @@ enum StepDetail: String, CaseIterable, Identifiable {
         case .light: return "Ligero · unas 15 mil caras (abre rápido en CAD)"
         case .normal: return "Normal · unas 50 mil caras"
         case .detailed: return "Detallado · 150 mil caras (el más fiel, pesado)"
+        case .object: return "Objeto encuadrado · máximo detalle (2 mm)"
         }
     }
 }
@@ -77,6 +96,7 @@ final class PhoneModeler: ObservableObject {
         var stepURL: URL
         var stlURL: URL?
         var faces: Int
+        var stlFaces: Int
         var bytes: Int
         var stlBytes: Int
         var voxelMM: Double
@@ -189,14 +209,21 @@ final class PhoneModeler: ObservableObject {
         do {
             if KeyframeRecorder.freeBytes() < 150_000_000 { throw ModelPipeline.Failure.lowSpace }
 
+            // objeto: solo lo que está dentro de las cajas encuadradas (zonas.json de la carpeta)
+            var crop: [CropBox] = []
+            if detail.needsBox {
+                crop = ObjectCrop.load(directory: framesDir)
+                if crop.isEmpty { throw ModelPipeline.Failure.noBox }
+            }
             let url = ScanStore.stepURL(forFrames: framesDir, detail: detail)
             let built = try ModelPipeline.build(
                 framesDir: framesDir, targetFaces: detail.targetFaces, voxelScale: detail.voxelScale, outputURL: url,
+                crop: crop, stepFaces: detail.stepFaces,
                 progress: { [weak self] p, text, force in self?.report(p, text, force: force) },
                 isCancelled: { [weak self] in self?.isCancelled ?? true })
 
-            let result = Output(stepURL: built.stepURL, stlURL: built.stlURL, faces: built.faces, bytes: built.bytes,
-                                stlBytes: built.stlBytes,
+            let result = Output(stepURL: built.stepURL, stlURL: built.stlURL, faces: built.faces,
+                                stlFaces: built.stlFaces, bytes: built.bytes, stlBytes: built.stlBytes,
                                 voxelMM: Double(built.voxel) * 1000, dimensions: built.dimensions, detail: detail,
                                 closedShells: built.closedShells, openShells: built.openShells)
             let meshForPreview = built.mesh

@@ -133,6 +133,38 @@ struct HUDRoundAction: View {
     }
 }
 
+/// Botón redondo para el panel minimizado (no hay panel detrás): de material, con su nombre debajo y una sombra que lo deja
+/// leer sobre cualquier imagen. `active`: ámbar (por ejemplo, mientras se espera el toque que encuadra un objeto).
+struct HUDFloatingAction: View {
+    let title: String
+    let symbol: String
+    var active = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(active ? Color.black : Color.white)
+                    .frame(width: 52, height: 52)
+                    .background(active ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.regularMaterial), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                Text(title)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Color.white)
+                    .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+            }
+            .opacity(isEnabled ? 1 : 0.35)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(title)
+    }
+}
+
 /// El botón de grabar de la cámara de iOS: aro blanco y, adentro, un círculo rojo que se vuelve cuadrado al grabar.
 struct RecordButton: View {
     let recording: Bool
@@ -287,6 +319,7 @@ enum ScanName {
         case "ligero": return "Ligero"
         case "normal": return "Normal"
         case "detallado": return "Detallado"
+        case "objeto": return "Objeto (máximo detalle)"
         default:
             // parte1de3 → "parte 1 de 3"
             if p[3].hasPrefix("parte") {

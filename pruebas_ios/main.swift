@@ -7,6 +7,9 @@ import Foundation
 // Uso: prueba_modelado <carpeta_vistas> <carpeta_salida> <objetivo[,objetivo…]> [--solo]
 // Con --solo no corre las pruebas de cancelar ni la del escaneo vacío (sirve para medir la memoria de cada
 // nivel de detalle por separado).
+// Con --objeto cx,cy,cz,hx,hy,hz (centro y medio tamaño, en metros) además arma el modelo «Objeto» (solo lo de adentro
+// de esa caja, vóxel de 2 mm, STL con todo el detalle y STEP ligero) y revisa que quede dentro de la caja.
+// Con --planos x0,x1,y0,y1,z0,z1 mide el error de la malla contra las 6 caras reales de ese objeto.
 //
 // Termina con código distinto de 0 si algo falla (también las pruebas de cancelar y de escaneo vacío).
 
@@ -416,6 +419,142 @@ do {
   }
 }
 
+
+// MARK: 1b) objeto encuadrado (--objeto)
+
+if let k = args.firstIndex(of: "--objeto"), k + 1 < args.count {
+    let v = args[k + 1].split(separator: ",").compactMap { Float($0) }
+    if v.count != 6 {
+        fail("--objeto necesita 6 números: cx,cy,cz,hx,hy,hz")
+    } else {
+        let want = CropBox(center: SIMD3<Float>(v[0], v[1], v[2]), half: SIMD3<Float>(v[3], v[4], v[5]))
+        print("\n=== objeto encuadrado: centro \(want.center) medio \(want.half) ===")
+
+        // zonas.json tal como lo escribe la app (FocusZone.json) y como lo lee el modelado del iPhone
+        let zdir = outDir.appendingPathComponent("zonas_prueba")
+        try? FileManager.default.removeItem(at: zdir)
+        try? FileManager.default.createDirectory(at: zdir, withIntermediateDirectories: true)
+        let zone: [String: Any] = ["id": "t1", "nombre": "Objeto 1",
+                                   "centro": [want.center.x, want.center.y, want.center.z],
+                                   "medio": [want.half.x, want.half.y, want.half.z]]
+        // tres cajas inservibles que se tienen que ignorar: sin números, demasiado chica y gigante
+        let junk: [[String: Any]] = [["id": "m1", "centro": [0, 0], "medio": [1, 1, 1]],
+                                     ["id": "m2", "centro": [0, 0, 0], "medio": [0.001, 0.001, 0.001]],
+                                     ["id": "m3", "centro": [0, 0, 0], "medio": [9, 9, 9]]]
+        var loaded: [CropBox] = []
+        do {
+            let data = try JSONSerialization.data(withJSONObject: ["zonas": [zone] + junk])
+            try data.write(to: zdir.appendingPathComponent(ObjectCrop.fileName))
+            loaded = ObjectCrop.load(directory: zdir)
+            if loaded.count != 1 {
+                fail("objeto: zonas.json con 1 caja buena y 3 inservibles dio \(loaded.count) cajas")
+            } else if simd_length(loaded[0].center - want.center) > 1e-5 || simd_length(loaded[0].half - want.half) > 1e-5 {
+                fail("objeto: la caja leída de zonas.json no es la que se escribió")
+            }
+            // un zonas.json roto o que no existe no debe cerrar nada: sin cajas
+            try Data("esto no es json".utf8).write(to: zdir.appendingPathComponent(ObjectCrop.fileName))
+            if !ObjectCrop.load(directory: zdir).isEmpty { fail("objeto: un zonas.json roto debería dar cero cajas") }
+            if !ObjectCrop.load(directory: zdir.appendingPathComponent("no_existe")).isEmpty {
+                fail("objeto: una carpeta sin zonas.json debería dar cero cajas")
+            }
+        } catch {
+            fail("objeto: no se pudo probar zonas.json: \(error)")
+        }
+        if loaded.isEmpty { loaded = [want] }
+
+        let stepURL = outDir.appendingPathComponent("objeto.step")
+        let stlURL = outDir.appendingPathComponent("objeto.stl")
+        try? FileManager.default.removeItem(at: stepURL)
+        try? FileManager.default.removeItem(at: stlURL)
+        let tStart = Date()
+        var lastStage = ""
+        do {
+            let r = try ModelPipeline.build(
+                framesDir: framesDir, targetFaces: 150_000, voxelScale: 1, outputURL: stepURL,
+                crop: loaded, stepFaces: 20_000,
+                progress: { p, text, force in
+                    if force, let text = text, text != lastStage {
+                        lastStage = text
+                        print("\(stamp()) \(String(format: "%.2f", p)) \(text)")
+                    }
+                },
+                isCancelled: { false })
+            let secs = Date().timeIntervalSince(tStart)
+            try writeMeshBin(r.mesh, to: outDir.appendingPathComponent("objeto.bin"))
+            let size = (try? FileManager.default.attributesOfItem(atPath: stepURL.path)[.size] as? Int) ?? 0
+            let line = String(format: "objeto voxel_mm=%.2f area_m2=%.3f triangulos_crudos=%d limpios=%d caras_stl=%d caras_step=%d "
+                              + "step_bytes=%d stl_bytes=%d segundos=%.1f pico_MB=%.0f dims=%@",
+                              Double(r.voxel) * 1000, r.area, r.rawTriangles, r.cleanTriangles, r.stlFaces, r.faces,
+                              size, r.stlBytes, secs, peakMB(), r.dimensions)
+            print("RESULTADO \(line)")
+            summary += line + "\n"
+
+            if r.voxel > 0.0025 { fail("objeto: el vóxel debía ser de 2 mm y fue de \(Double(r.voxel) * 1000) mm") }
+            if r.stlFaces < 1000 { fail("objeto: casi sin caras en el STL (\(r.stlFaces))") }
+            if r.stlFaces <= r.faces { fail("objeto: el STL (\(r.stlFaces) caras) debía tener más detalle que el STEP (\(r.faces))") }
+            if r.faces > 21_000 { fail("objeto: el STEP ligero pasó de 20 mil caras (\(r.faces))") }
+            if r.bytes != size { fail("objeto: bytes del escritor (\(r.bytes)) ≠ tamaño del archivo (\(size))") }
+
+            // lo modelado no se sale de la caja (4 mm de margen del recorte + lo que se pueda mover un vértice al simplificar)
+            if let b = r.mesh.bounds {
+                let lo = want.center - want.half, hi = want.center + want.half
+                let out = max(max(lo.x - b.lo.x, lo.y - b.lo.y, lo.z - b.lo.z), max(b.hi.x - hi.x, b.hi.y - hi.y, b.hi.z - hi.z))
+                print(String(format: "la malla se sale de la caja hasta %.1f mm; mide %.0f × %.0f × %.0f mm (caja %.0f × %.0f × %.0f mm)",
+                             Double(out) * 1000, Double(b.hi.x - b.lo.x) * 1000, Double(b.hi.y - b.lo.y) * 1000,
+                             Double(b.hi.z - b.lo.z) * 1000, Double(want.half.x) * 2000, Double(want.half.y) * 2000,
+                             Double(want.half.z) * 2000))
+                if out > 0.02 { fail("objeto: la malla se sale \(Int(out * 1000)) mm de la caja") }
+            }
+
+            // error contra las 6 caras reales (si se dieron con --planos)
+            if let kp = args.firstIndex(of: "--planos"), kp + 1 < args.count {
+                let pl = args[kp + 1].split(separator: ",").compactMap { Float($0) }
+                if pl.count == 6 {
+                    var worst: Float = 0
+                    for axis in 0..<3 {
+                        for side in 0..<2 {
+                            let plane = pl[axis * 2 + side]
+                            var errs: [Float] = []
+                            for p in r.mesh.vertices {
+                                let c = [p.x, p.y, p.z]
+                                let o1 = (axis + 1) % 3, o2 = (axis + 2) % 3
+                                // solo puntos bien adentro de la cara (a 2 cm de sus orillas) y a menos de 2 cm del plano
+                                let inFace = c[o1] > min(pl[o1 * 2], pl[o1 * 2 + 1]) + 0.02 && c[o1] < max(pl[o1 * 2], pl[o1 * 2 + 1]) - 0.02
+                                           && c[o2] > min(pl[o2 * 2], pl[o2 * 2 + 1]) + 0.02 && c[o2] < max(pl[o2 * 2], pl[o2 * 2 + 1]) - 0.02
+                                if inFace && abs(c[axis] - plane) < 0.02 { errs.append(c[axis] - plane) }
+                            }
+                            if errs.count < 200 { print("cara \(["x", "y", "z"][axis])\(side): \(errs.count) vértices (no se vio lo suficiente para medirla)"); continue }
+                            errs.sort()
+                            let med = errs[errs.count / 2]
+                            let spread = errs[errs.count * 9 / 10] - errs[errs.count / 10]
+                            print(String(format: "cara %@%d: %d vértices, mediana %.1f mm, dispersión 10–90 %% %.1f mm",
+                                         ["x", "y", "z"][axis], side, errs.count, Double(med) * 1000, Double(spread) * 1000))
+                            worst = max(worst, abs(med))
+                        }
+                    }
+                    print(String(format: "peor sesgo de una cara: %.1f mm", Double(worst) * 1000))
+                    if worst > 0.015 { fail("objeto: una cara quedó a \(Int(worst * 1000)) mm de su lugar real") }
+                }
+            }
+
+            for problem in validateStep(stepURL) { fail("objeto: STEP con problemas: \(problem)") }
+            if r.stlURL == nil {
+                fail("objeto: no se escribió el STL")
+            } else {
+                let stlSize = (try? FileManager.default.attributesOfItem(atPath: stlURL.path)[.size] as? Int) ?? 0
+                if r.stlBytes != stlSize { fail("objeto: bytes del STL (\(r.stlBytes)) ≠ tamaño del archivo (\(stlSize))") }
+                if stlSize != 84 + 50 * r.stlFaces {
+                    fail("objeto: el STL pesa \(stlSize) bytes y con \(r.stlFaces) caras tendría que pesar \(84 + 50 * r.stlFaces)")
+                }
+                for problem in validateStl(stlURL, expectedFaces: r.stlFaces) { fail("objeto: STL con problemas: \(problem)") }
+                checkStlReader(stlURL, faces: r.stlFaces, original: r.mesh, label: "objeto")
+            }
+        } catch {
+            fail("objeto: \(error.localizedDescription)")
+        }
+    }
+}
+
 if extras {
     // MARK: 2) cancelar en medio de la fusión
 
@@ -493,6 +632,24 @@ if extras {
         } catch {
             fail("un escaneo sin profundidad lanzó otro error: \(error)")
         }
+    }
+
+    // MARK: 4b) objeto sin superficie dentro de la caja
+
+    if args.contains("--objeto") {
+        print("\n=== objeto: caja sin superficie ===")
+        let far = CropBox(center: SIMD3<Float>(8, 8, 8), half: SIMD3<Float>(0.1, 0.1, 0.1))
+        let stepURL = outDir.appendingPathComponent("objeto_vacio.step")
+        do {
+            _ = try ModelPipeline.build(framesDir: framesDir, targetFaces: 20_000, outputURL: stepURL, crop: [far],
+                                        stepFaces: 5_000, progress: { _, _, _ in }, isCancelled: { false })
+            fail("una caja sin superficie debería fallar")
+        } catch ModelPipeline.Failure.noSurfaceInBox {
+            print("\(stamp()) caja sin superficie: ok (\(ModelPipeline.Failure.noSurfaceInBox.localizedDescription))")
+        } catch {
+            fail("una caja sin superficie lanzó otro error: \(error)")
+        }
+        if FileManager.default.fileExists(atPath: stepURL.path) { fail("la caja sin superficie dejó un STEP") }
     }
 }
 

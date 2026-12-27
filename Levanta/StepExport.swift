@@ -361,3 +361,84 @@ enum StepWriter {
                     stlBytes: stlBytes)
     }
 }
+
+extension StepWriter {
+    /// Escribe solo el STL binario (mm, mismos ejes que el STEP) de `mesh`, con las mismas reglas de limpieza que el STEP:
+    /// vértices unidos a 0.001 mm y sin caras degeneradas ni astillas. Sirve para guardar el modelo de máximo detalle de
+    /// un objeto (cientos de miles de caras), cuyo STEP se arma con una malla más ligera porque un CAD tarda mucho en abrir
+    /// un STEP con tantas caras. Si algo falla o se cancela no deja un archivo a medias.
+    static func writeStlOnly(_ mesh: TriMesh, to url: URL,
+                             isCancelled: (() -> Bool)? = nil) throws -> (bytes: Int, faces: Int) {
+        let minHeightMM = 0.01
+        let nvIn = mesh.vertices.count
+        var weldIndex = [Int32](repeating: -1, count: nvIn)
+        var weldOf: [QuantKey: Int32] = [:]
+        var weldPts: [SIMD3<Double>] = []
+        func weld(_ v: Int) -> Int32 {
+            let known = weldIndex[v]
+            if known >= 0 { return known }
+            let p = mesh.vertices[v]
+            let q = QuantKey(x: Int64((Double(p.x) * 1_000_000).rounded()),
+                             y: Int64((Double(p.y) * 1_000_000).rounded()),
+                             z: Int64((Double(p.z) * 1_000_000).rounded()))
+            let id: Int32
+            if let e = weldOf[q] {
+                id = e
+            } else {
+                id = Int32(weldPts.count)
+                weldOf[q] = id
+                weldPts.append(SIMD3<Double>(Double(q.x) / 1000.0, Double(q.y) / 1000.0, Double(q.z) / 1000.0))
+            }
+            weldIndex[v] = id
+            return id
+        }
+        func usable(_ v: SIMD3<Float>) -> Bool {
+            return v.x.isFinite && v.y.isFinite && v.z.isFinite
+                && Swift.abs(v.x) < 1e5 && Swift.abs(v.y) < 1e5 && Swift.abs(v.z) < 1e5
+        }
+        var weldedTri: [Int32] = []
+        weldedTri.reserveCapacity(mesh.triangles.count)
+        let ntIn = mesh.triangles.count / 3
+        for t in 0..<ntIn {
+            if t % 50_000 == 0, let c = isCancelled, c() { throw StepError.cancelled }
+            let a = Int(mesh.triangles[3 * t])
+            let b = Int(mesh.triangles[3 * t + 1])
+            let c = Int(mesh.triangles[3 * t + 2])
+            if a < 0 || b < 0 || c < 0 || a >= nvIn || b >= nvIn || c >= nvIn { continue }
+            if a == b || b == c || a == c { continue }
+            if !usable(mesh.vertices[a]) || !usable(mesh.vertices[b]) || !usable(mesh.vertices[c]) { continue }
+            let wa = weld(a), wb = weld(b), wc = weld(c)
+            if wa == wb || wb == wc || wa == wc { continue }
+            let pa = weldPts[Int(wa)], pb = weldPts[Int(wb)], pc = weldPts[Int(wc)]
+            let e1 = pb - pa
+            let e2 = pc - pa
+            let e3 = pc - pb
+            let cr = SIMD3<Double>(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x)
+            let area2 = (cr.x * cr.x + cr.y * cr.y + cr.z * cr.z).squareRoot()
+            let l1 = (e1.x * e1.x + e1.y * e1.y + e1.z * e1.z).squareRoot()
+            let l2 = (e2.x * e2.x + e2.y * e2.y + e2.z * e2.z).squareRoot()
+            let l3 = (e3.x * e3.x + e3.y * e3.y + e3.z * e3.z).squareRoot()
+            let longest = Swift.max(l1, Swift.max(l2, l3))
+            if !(area2 > 0) || !(area2 >= minHeightMM * longest) { continue }
+            weldedTri.append(wa); weldedTri.append(wb); weldedTri.append(wc)
+        }
+        var remap = [Int32](repeating: -1, count: weldPts.count)
+        var pts: [SIMD3<Double>] = []
+        var tri: [Int32] = []
+        tri.reserveCapacity(weldedTri.count)
+        for w in weldedTri {
+            let wi = Int(w)
+            if remap[wi] < 0 {
+                remap[wi] = Int32(pts.count)
+                pts.append(weldPts[wi])
+            }
+            tri.append(remap[wi])
+        }
+        let nt = tri.count / 3
+        if nt == 0 { throw StepError.empty }
+        var all = [Int32]()
+        all.reserveCapacity(nt)
+        for t in 0..<nt { all.append(Int32(t)) }
+        return try StlWriter.write(points: pts, triangles: tri, groups: [all], to: url, isCancelled: isCancelled)
+    }
+}

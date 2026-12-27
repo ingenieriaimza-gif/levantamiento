@@ -124,8 +124,8 @@ final class ScanCoach {
             return t - st.readyAt < 5
         }
         if let jr = justReady {
-            g = ScanGuide(kind: .ready, text: "\(jr.name) lista ✓ · toca otra pieza o sigue escaneando",
-                          spoken: "\(jr.name) lista. Puedes tocar otra pieza o seguir escaneando.")
+            g = ScanGuide(kind: .ready, text: "\(jr.name) lista ✓ · encuadra otro objeto o sigue escaneando",
+                          spoken: "\(jr.name) lista. Puedes encuadrar otro objeto o seguir escaneando.")
         } else if let b = best {
             let p = prog[b.zone.id] ?? 0
             if b.depth < Self.zoneMin {
@@ -133,7 +133,7 @@ final class ScanCoach {
                               spoken: "Aléjate un poco")
             } else if b.depth > Self.zoneMax {
                 g = ScanGuide(kind: .closer, text: "\(b.zone.name): acércate (\(Self.cm(b.depth)) → 30–60 cm)",
-                              spoken: "Acércate a la pieza")
+                              spoken: "Acércate al objeto")
             } else {
                 g = ScanGuide(kind: .ok, text: "\(b.zone.name) \(p) % · buena distancia · \(sideHint(b.zone, frame))")
             }
@@ -146,7 +146,7 @@ final class ScanCoach {
                 g = ScanGuide(kind: .farther, text: "Muy cerca (\(Self.cm(d))) · aléjate, el LiDAR lee desde 25 cm",
                               spoken: "Aléjate")
             } else if spaceReady {
-                g = ScanGuide(kind: .ready, text: "Esta parte ya está lista ✓ · pasa a otra área o toca una pieza",
+                g = ScanGuide(kind: .ready, text: "Esta parte ya está lista ✓ · pasa a otra área o encuadra un objeto",
                               spoken: "Esta parte está lista")
             } else if let d = md, d > Self.spaceMax {
                 g = ScanGuide(kind: .closer, text: String(format: "Acércate: estás a %.1f m · a menos de 1.5 m sale exacto", d),
@@ -154,7 +154,7 @@ final class ScanCoach {
             } else if last.total > 0 {
                 let pct = Int(min(0.99, goodEMA / 0.85) * 100)
                 g = ScanGuide(kind: .ok, text: zones.isEmpty
-                              ? "Esta vista \(pct) % · muévete despacio · toca una pieza para más detalle"
+                              ? "Esta vista \(pct) % · muévete despacio · encuadra un objeto para más detalle"
                               : "Esta vista \(pct) % · buena distancia, muévete despacio")
             }
         }

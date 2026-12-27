@@ -71,7 +71,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         var shade: CGFloat {
             switch self {
             case .normal: return 0
-            case .dim: return 0.55
+            case .dim: return 0.7
             case .black: return 1
             }
         }
@@ -288,6 +288,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         view.scene.rootNode.addChildNode(liveMeshNode)
         view.scene.rootNode.addChildNode(focus.root)
         view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedCamera(_:))))
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinchedCamera(_:))))
         focus.onChange = { [weak self] zones in self?.zonesChanged(zones) }
         coach.onGuide = { [weak self] g, prog in
             guard let self, self.isScanning else { return }
@@ -389,6 +390,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             if start && rgbd && !self.recorder.isActive {
                 do {
                     try self.recorder.begin()
+                    self.persistZones(self.focus.current())          // las cajas encuadradas antes de empezar también se guardan
                 } catch {
                     DispatchQueue.main.async {
                         self.statusMessage = "No se pudo iniciar la grabación RGB-D: \(error.localizedDescription)"
@@ -409,27 +411,44 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
-    // MARK: Piezas enfocadas
+    // MARK: Objetos encuadrados
 
-    /// Toque en la cámara: identifica la pieza bajo el dedo y la enfoca.
+    /// Toque en la cámara: solo cuenta mientras se está encuadrando (botón «Objeto»); identifica el objeto bajo el
+    /// dedo y le pone su caja. Así un toque sin querer no deja cajas por todos lados.
     @objc private func tappedCamera(_ g: UITapGestureRecognizer) {
-        guard let v = sceneView, let frame = v.session.currentFrame else { return }
+        guard focus.framing, let v = sceneView, let frame = v.session.currentFrame else { return }
         let o = v.window?.windowScene?.interfaceOrientation ?? .portrait
         focus.select(at: g.location(in: v), viewSize: v.bounds.size, frame: frame, orientation: o)
-        let msgAt = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-            // el aviso de "pieza enfocada" se quita solo
-            if let self, !self.focus.busy, Date().timeIntervalSince(msgAt) >= 5.9 { self.focus.message = nil }
+    }
+
+    /// Pellizco: agranda o achica la caja elegida (se ve al momento; al soltar se guarda y se manda a la PC).
+    @objc private func pinchedCamera(_ g: UIPinchGestureRecognizer) {
+        switch g.state {
+        case .began: focus.pinchBegan()
+        case .changed: focus.pinchChanged(scale: g.scale)
+        case .ended, .cancelled, .failed: focus.pinchEnded()
+        default: break
         }
+    }
+
+    /// Botón «Objeto»: el siguiente toque encuadra lo que toques (o cancela el encuadre).
+    func toggleFraming() {
+        focus.toggleFraming()
     }
 
     private func zonesChanged(_ zones: [FocusZone]) {
         sendZones(zones)
-        // se guarda con el escaneo del iPhone, para procesarlo después en la PC
-        if let dir = recorder.directory,
-           let data = try? JSONSerialization.data(withJSONObject: ["zonas": zones.map { $0.json }]) {
-            try? data.write(to: dir.appendingPathComponent("zonas.json"))
-        }
+        // se guardan con el escaneo del iPhone (para procesarlo después en la PC y para crear el modelo «Objeto»);
+        // en `queue`, la misma cola que abre y cierra la grabación
+        queue.async { self.persistZones(zones) }
+    }
+
+    /// Escribe zonas.json en la carpeta de la grabación en curso (si la hay). Se llama también al empezar y al terminar la
+    /// grabación: las cajas que se encuadraron antes de empezar a escanear también quedan guardadas.
+    private func persistZones(_ zones: [FocusZone]) {
+        guard let dir = recorder.directory,
+              let data = try? JSONSerialization.data(withJSONObject: ["zonas": zones.map { $0.json }]) else { return }
+        try? data.write(to: dir.appendingPathComponent(ObjectCrop.fileName), options: .atomic)
     }
 
     func sendZones(_ zones: [FocusZone]) {
@@ -867,6 +886,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         queue.async {
             self.scanning = false
             // cierra la grabación (escribe meta.json) y deja la carpeta para armar el modelo y para repetirlo después
+            self.persistZones(self.focus.current())
             guard let dir = self.recorder.finish() else {
                 DispatchQueue.main.async {
                     self.statusMessage = "No hay vistas guardadas para armar el modelo. Escanea un poco más."
@@ -1089,8 +1109,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         var sampleTick = 0
         let light = lightMode
         // solo captura: mapa de 1 cm con 1 de cada 4 lecturas (celda al doble y paso al doble: cada celda recibe las
-        // mismas lecturas por cuadro que una de 5 mm con todas, así la cobertura se mide igual)
-        let step = light ? 2 : pixelStep
+        // mismas lecturas por cuadro que una de 5 mm con todas, así la cobertura se mide igual). Con un objeto
+        // encuadrado se recorren todos los píxeles: los que no son de esa rejilla solo sirven dentro de la caja, para
+        // su capa de 2 mm.
+        let step = (light && !hasZones) ? 2 : pixelStep
         let tickMask = light ? 7 : 31               // misma cantidad de muestras de distancia para la guía
 
         for v in stride(from: 0, to: dh, by: step) {
@@ -1098,6 +1120,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             let cPtr = cBase.advanced(by: v * cRow).assumingMemoryBound(to: UInt8.self)
             let iv = min(imgH - 1, Int((Float(v) + 0.5) / sy))
             for u in stride(from: 0, to: dw, by: step) {
+                let onGrid = !light || ((u | v) & 1) == 0
                 if cPtr[u] < minConf { continue }
                 if let mask, mask[v * dw + u] { continue }       // persona: no se integra
                 let d = dPtr[u]
@@ -1108,13 +1131,16 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                 let yc = (Float(v) - cy) * d / fy
                 let pw = T * SIMD4<Float>(xc, -yc, -d, 1)
                 let p = SIMD3<Float>(pw.x, pw.y, pw.z)
-                sampleTick &+= 1
-                if sampleTick & tickMask == 0 { st.depths.append(d) }
+                if onGrid {
+                    sampleTick &+= 1
+                    if sampleTick & tickMask == 0 { st.depths.append(d) }
+                }
                 var zi = -1
                 if hasZones {
                     for k in 0..<zones.count where zones[k].contains(p) { zi = k; break }
-                    if zi >= 0 { st.zoneHits[zi] += 1; st.zoneDepth[zi] += d }
+                    if zi >= 0 && onGrid { st.zoneHits[zi] += 1; st.zoneDepth[zi] += d }
                 }
+                if !onGrid && zi < 0 { continue }
 
                 let fxv = (p.x * inv).rounded(.down)
                 let fyv = (p.y * inv).rounded(.down)
@@ -1134,8 +1160,9 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                 let b = min(255, max(0, yv + 1.772 * cb))
                 let c = SIMD3<Float>(r, g, b)
 
-                // dentro de una pieza enfocada (y de cerca): además, un punto cada 2 mm
-                if !light && (d <= fineRange || (zi >= 0 && d <= 1.2)) && fineSums.count < maxFineVoxels {
+                // dentro de un objeto encuadrado (y de cerca): además, un punto cada 2 mm (en «solo captura» solo ahí)
+                let wantFine = zi >= 0 ? d <= 1.2 : (!light && d <= fineRange)
+                if wantFine && fineSums.count < maxFineVoxels {
                     let gx = (p.x * fineInv).rounded(.down), gy = (p.y * fineInv).rounded(.down)
                     let gz = (p.z * fineInv).rounded(.down)
                     if abs(gx) < fineLimit && abs(gy) < fineLimit && abs(gz) < fineLimit {
@@ -1145,13 +1172,14 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
                             if fineCounts[i] < 50_000 {
                                 fineSums[i] += p; fineColorSums[i] += c; fineCounts[i] += 1
                             }
-                            if zi >= 0 && fineCounts[i] >= 3 { st.zoneConfirmed[zi] += 1 }
+                            if zi >= 0 && !light && fineCounts[i] >= 3 { st.zoneConfirmed[zi] += 1 }
                         } else {
                             fineKeyToIndex[fk] = Int32(fineSums.count)
                             fineSums.append(p); fineColorSums.append(c); fineCounts.append(1)
                         }
                     }
                 }
+                if !onGrid { continue }          // (solo captura) fuera de la rejilla solo se alimenta la capa de 2 mm
 
                 let near: UInt16 = d <= 1.5 ? 1 : 0
                 let close = d <= 1.0
@@ -1435,13 +1463,14 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let show = showCloud
         let mode = colorMode
         let style = pointStyle
+        let only = focus.onlyBoxes()            // «Solo objeto»: solo lo de adentro de las cajas encuadradas
         let cap = level == .normal ? 900_000 : (level == .caution ? 450_000 : 150_000)
         queue.async {
             let minObs = self.activeMinObs
             let total = self.counts.reduce(0) { $0 + ($1 >= minObs ? 1 : 0) } + self.archivedPoints
             let geometry = show ? self.buildGeometry(mode: mode, maxPoints: cap,
                                                      pointSize: 3, maxRadius: 3, overlay: true,
-                                                     style: style) : nil
+                                                     style: style, only: only) : nil
             DispatchQueue.main.async {
                 self.pointCount = total
                 self.pointsNode.geometry = geometry
@@ -1600,7 +1629,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// Color con que se dibuja un punto de «color real» sobre la cámara: el color de la escena ya convertido, con un poco
     /// más de saturación (así se distingue de la imagen de fondo) y el negro un poco levantado para que lo oscuro no
     /// desaparezca. Solo afecta lo que se dibuja, no lo que se guarda.
-    private static func liveColor(_ c: SIMD3<Float>) -> SIMD3<Float> {
+    static func liveColor(_ c: SIMD3<Float>) -> SIMD3<Float> {
         let l = 0.299 * c.x + 0.587 * c.y + 0.114 * c.z
         func lin(_ x: Float) -> Float {
             let v = Self.srgbToLinear[Int(min(1, max(0, x)) * 1023 + 0.5)]
@@ -1617,9 +1646,11 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// capa pintada continua sobre la superficie, y de lejos se ven chicos.
     /// En cobertura lo que ya quedó bien (verde) se pinta más chico y tenue, para que la vista se vaya limpiando conforme
     /// avanzas, y lo que falta (amarillo/rojo) más grande y fuerte: el ojo se va solo a donde hay que repasar.
+    ///
+    /// only: cajas de los objetos encuadrados; si hay, solo se dibuja lo que está dentro de ellas (1.5 cm de margen).
     private func buildGeometry(mode: ColorMode, maxPoints: Int,
                                pointSize: CGFloat, maxRadius: CGFloat, overlay: Bool = false,
-                               style: LivePointStyle = .big) -> SCNGeometry? {
+                               style: LivePointStyle = .big, only: [CropBox] = []) -> SCNGeometry? {
         let n = sums.count
         guard n > 0 || !archSums.isEmpty else { return nil }
         let step = max(1, n / maxPoints)
@@ -1644,13 +1675,22 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let cam = lastCamPos
         let r2 = fineDrawRadius * fineDrawRadius
         let fineOn = !fineSums.isEmpty
+        let clip = !only.isEmpty
+        // en «solo captura» la capa de 2 mm existe solo dentro de las cajas: lo demás de cerca se sigue dibujando grueso
+        let fineEverywhere = !lightMode
+        let fineBoxes: [CropBox] = fineEverywhere ? [] : focus.current().map { $0.box }
         var i = 0
         while i < n {
             let cnt = counts[i]
             if cnt >= minObs {
                 let k = Float(cnt)
                 let pt = sums[i] / k
-                if fineOn && closeCounts[i] > 0 && simd_distance_squared(pt, cam) < r2 {
+                if clip && !ObjectCrop.contains(only, pt, margin: 0.015) {
+                    i += step
+                    continue
+                }
+                if fineOn && closeCounts[i] > 0 && simd_distance_squared(pt, cam) < r2
+                    && (fineEverywhere || ObjectCrop.contains(fineBoxes, pt)) {
                     i += step
                     continue          // cerca de ti se dibujan los puntos de 2 mm
                 }
@@ -1665,7 +1705,9 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             let qcol = [Self.qualityPoor, Self.qualityFair, Self.qualityGood, Self.qualityExcellent]
             for j in Swift.stride(from: 0, to: archSums.count, by: aStep) {
                 let k = Float(archCounts[j])
-                add(archSums[j] / k, coverage ? qcol[Int(archQuality[j])] : archColors[j] / (k * 255), 1)
+                let pa = archSums[j] / k
+                if clip && !ObjectCrop.contains(only, pa, margin: 0.015) { continue }
+                add(pa, coverage ? qcol[Int(archQuality[j])] : archColors[j] / (k * 255), 1)
             }
         }
         // puntos de 2 mm alrededor de ti, con el color de calidad de su zona (el mismo de la leyenda)
@@ -1674,7 +1716,10 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         var nearIdx: [Int32] = []
         nearIdx.reserveCapacity(min(fineSums.count, fineBudget * 2))
         for j in 0..<fineSums.count where fineCounts[j] >= fineMin {
-            if simd_distance_squared(fineSums[j] / Float(fineCounts[j]), cam) < r2 { nearIdx.append(Int32(j)) }
+            let pf = fineSums[j] / Float(fineCounts[j])
+            if simd_distance_squared(pf, cam) < r2 && (!clip || ObjectCrop.contains(only, pf, margin: 0.015)) {
+                nearIdx.append(Int32(j))
+            }
         }
         let fStep = max(1, nearIdx.count / fineBudget)
         let inv5 = 1.0 / activeVoxel
@@ -1706,6 +1751,18 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             }
         }
 
+        // tamaño real de cada capa (un poco más que la celda para que se toquen y no queden rendijas)
+        let layerSize: [CGFloat] = [CGFloat(activeVoxel) * 1.35, 0.027, CGFloat(fineVoxel) * 1.6]
+        return Self.assemble(verts: verts, cols: cols, groups: groups, coverage: coverage, overlay: overlay,
+                             style: style, pointSize: pointSize, maxRadius: maxRadius, layerSize: layerSize)
+    }
+
+    /// Arma la geometría de SceneKit con los puntos ya agrupados (capa × falta / ya bien). Es lo mismo que se dibuja sobre
+    /// la cámara; las capturas de demostración también la usan para ver cómo se ven los puntos sin un iPhone.
+    /// `layerSize`: tamaño real de cada capa (un poco más que la celda para que se toquen y no queden rendijas).
+    static func assemble(verts: [SIMD3<Float>], cols: [SIMD3<Float>], groups: [[UInt32]], coverage: Bool, overlay: Bool,
+                         style: LivePointStyle, pointSize: CGFloat, maxRadius: CGFloat,
+                         layerSize: [CGFloat]) -> SCNGeometry {
         let vStride = MemoryLayout<SIMD3<Float>>.stride   // 16 bytes (incluye relleno)
         let vData = verts.withUnsafeBufferPointer { Data(buffer: $0) }
         let cData = cols.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -1715,8 +1772,6 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let cSource = SCNGeometrySource(data: cData, semantic: .color, vectorCount: cols.count,
                                         usesFloatComponents: true, componentsPerVector: 3,
                                         bytesPerComponent: 4, dataOffset: 0, dataStride: vStride)
-        // tamaño real de cada capa (un poco más que la celda para que se toquen y no queden rendijas)
-        let layerSize: [CGFloat] = [CGFloat(activeVoxel) * 1.35, 0.027, CGFloat(fineVoxel) * 1.6]
         var elements: [SCNGeometryElement] = []
         var materials: [SCNMaterial] = []
         for g in 0..<groups.count where !groups[g].isEmpty {
@@ -1786,6 +1841,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     /// Cierra la grabación RGB-D actual y la empaqueta en partes .zip listas para compartir.
     func finishRGBD(completion: @escaping (Result<[URL], Error>) -> Void) {
         queue.async {
+            self.persistZones(self.focus.current())
             guard let dir = self.recorder.finish() else {
                 DispatchQueue.main.async { completion(.success([])) }
                 return

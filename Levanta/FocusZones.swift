@@ -3,9 +3,9 @@ import SceneKit
 import SwiftUI
 import Vision
 
-/// Zonas de detalle: tocas una pieza mientras escaneas, la IA del iPhone (Vision, recorte de objetos)
-/// la separa del fondo, el LiDAR da su caja en 3D, y dentro de esa caja se guardan puntos cada 2 mm,
-/// se toman más fotos y la PC la reconstruye con más detalle.
+/// Objetos encuadrados («zonas de detalle»): con el botón Objeto tocas una pieza, la IA del iPhone (Vision, recorte de
+/// objetos) la separa del fondo, el LiDAR da su caja en 3D, y dentro de esa caja se guardan puntos cada 2 mm, se toman
+/// más fotos y el modelo (en la PC o en el iPhone) se arma solo con lo de adentro y con el máximo detalle.
 struct FocusZone: Identifiable, Equatable {
     let id: String
     var name: String
@@ -23,8 +23,17 @@ struct FocusZone: Identifiable, Equatable {
         return simd_length(d)
     }
 
+    /// La misma caja para recortar el modelo.
+    var box: CropBox { CropBox(center: center, half: half) }
+
     var json: [String: Any] {
         ["id": id, "nombre": name, "centro": [center.x, center.y, center.z], "medio": [half.x, half.y, half.z]]
+    }
+
+    /// «14 × 11 × 9 cm» (ancho × fondo × alto).
+    var sizeText: String {
+        let s = half * 200
+        return String(format: "%.0f × %.0f × %.0f cm", s.x, s.z, s.y)
     }
 }
 
@@ -32,6 +41,14 @@ final class FocusController: ObservableObject {
     @Published private(set) var zones: [FocusZone] = []
     @Published var message: String?
     @Published private(set) var busy = false
+    /// Esperando el toque que encuadra un objeto (botón «Objeto»). Solo mientras es true un toque en la cámara crea una caja.
+    @Published private(set) var framing = false
+    /// La caja que se ajusta con el pellizco y los botones − / +.
+    @Published private(set) var selectedID: String?
+    /// «Solo objeto»: en la cámara se ve únicamente lo que está dentro de las cajas (el objeto se arma limpio, sin el fondo).
+    @Published var onlyObject: Bool = (UserDefaults.standard.object(forKey: "soloObjeto") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(onlyObject, forKey: "soloObjeto") }
+    }
 
     /// Se llama al cambiar la lista (para mandarla a la PC y guardarla con el escaneo).
     var onChange: (([FocusZone]) -> Void)?
@@ -42,39 +59,142 @@ final class FocusController: ObservableObject {
     let root = SCNNode()
     private var counter = 0
     private let color = UIColor(red: 0.96, green: 0.66, blue: 0.13, alpha: 1)
+    private static let minHalf: Float = 0.02       // una caja no baja de 4 cm por lado
+    private static let maxHalf: Float = 1.2        // ni pasa de 2.4 m
 
     func current() -> [FocusZone] {
         lock.lock(); defer { lock.unlock() }
         return snapshot
     }
 
-    private func publish(_ z: [FocusZone]) {
+    /// Las cajas listas para recortar (solo si «Solo objeto» está activo).
+    func onlyBoxes() -> [CropBox] {
+        onlyObject ? current().map { $0.box } : []
+    }
+
+    /// `notify`: avisar del cambio (manda la lista a la PC y la guarda). Mientras se pellizca no se avisa en cada cuadro.
+    private func publish(_ z: [FocusZone], notify: Bool = true) {
         lock.lock(); snapshot = z; lock.unlock()
         zones = z
+        if let id = selectedID, !z.contains(where: { $0.id == id }) { selectedID = z.last?.id }
         redraw()
-        onChange?(z)
+        if notify { onChange?(z) }
     }
 
     func remove(_ id: String) {
         publish(zones.filter { $0.id != id })
+        if zones.isEmpty { selectedID = nil; framing = false }
     }
 
     func clear() {
         counter = 0
+        selectedID = nil
+        framing = false
         publish([])
+    }
+
+    /// Un aviso corto que se quita solo.
+    func flash(_ text: String, seconds: Double = 6) {
+        message = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.message == text, !self.busy else { return }
+            self.message = nil
+        }
+    }
+
+    // MARK: Demostración (capturas de pantalla en el simulador)
+
+    /// Deja las cajas dadas como si ya se hubieran encuadrado (solo lo usa el modo de demostración).
+    func demoSet(_ list: [FocusZone]) {
+        counter = list.count
+        selectedID = list.last?.id
+        framing = false
+        publish(list, notify: false)
+        message = nil
+    }
+
+    /// El estado «esperando el toque que encuadra el objeto» (solo lo usa el modo de demostración).
+    func demoFraming() {
+        framing = true
+        message = "Toca el objeto en la pantalla para encuadrarlo"
+    }
+
+    // MARK: Encuadrar
+
+    /// Botón «Objeto»: el siguiente toque en la cámara encuadra la pieza que toques.
+    func startFraming() {
+        guard !busy else { return }
+        framing = true
+        message = "Toca el objeto en la pantalla para encuadrarlo"
+    }
+
+    func cancelFraming() {
+        framing = false
+        if !busy { message = nil }
+    }
+
+    func toggleFraming() {
+        if framing { cancelFraming() } else { startFraming() }
+    }
+
+    /// Elige la caja que se ajusta (al tocar su ficha).
+    func choose(_ id: String) {
+        guard zones.contains(where: { $0.id == id }), selectedID != id else { return }
+        selectedID = id
+        redraw()
+    }
+
+    /// Cambia el tamaño de la caja elegida (botones − / +): `factor` > 1 la agranda.
+    func scaleSelected(by factor: Float) {
+        guard let id = selectedID ?? zones.last?.id, let k = zones.firstIndex(where: { $0.id == id }) else { return }
+        var list = zones
+        list[k].half = Self.clamp(list[k].half * factor)
+        selectedID = id
+        publish(list)
+        flash("\(list[k].name): \(list[k].sizeText)", seconds: 3)
+    }
+
+    private var pinchBase: (id: String, half: SIMD3<Float>)?
+
+    /// Pellizco sobre la cámara: se ve el cambio al momento y se avisa al terminar.
+    func pinchBegan() {
+        guard let id = selectedID ?? zones.last?.id, let z = zones.first(where: { $0.id == id }) else { return }
+        pinchBase = (id, z.half)
+        selectedID = id
+    }
+
+    func pinchChanged(scale: CGFloat) {
+        guard let base = pinchBase, let k = zones.firstIndex(where: { $0.id == base.id }),
+              scale.isFinite, scale > 0 else { return }
+        var list = zones
+        list[k].half = Self.clamp(base.half * Float(scale))
+        publish(list, notify: false)
+        message = "\(list[k].name): \(list[k].sizeText)"
+    }
+
+    func pinchEnded() {
+        guard let base = pinchBase else { return }
+        pinchBase = nil
+        publish(zones)                      // ahora sí se manda a la PC y se guarda
+        if let z = zones.first(where: { $0.id == base.id }) { flash("\(z.name): \(z.sizeText)", seconds: 3) }
+    }
+
+    private static func clamp(_ h: SIMD3<Float>) -> SIMD3<Float> {
+        simd_clamp(h, SIMD3<Float>(repeating: minHalf), SIMD3<Float>(repeating: maxHalf))
     }
 
     // MARK: Seleccionar
 
-    /// Toque en la pantalla: identifica el objeto bajo el dedo y crea su zona.
+    /// Toque en la pantalla: identifica el objeto bajo el dedo y crea su caja.
     func select(at tap: CGPoint, viewSize: CGSize, frame: ARFrame, orientation: UIInterfaceOrientation) {
         guard !busy else { return }
         guard let depth = frame.sceneDepth ?? frame.smoothedSceneDepth else {
-            message = "Espera a que el LiDAR vea la pieza"
+            message = "Espera a que el LiDAR vea el objeto"
             return
         }
+        framing = false
         busy = true
-        message = "Identificando la pieza…"
+        message = "Identificando el objeto…"
         // punto tocado en coordenadas normalizadas de la imagen del sensor (0–1, arriba a la izquierda)
         let toImage = frame.displayTransform(for: orientation, viewportSize: viewSize).inverted()
         let norm = CGPoint(x: tap.x / viewSize.width, y: tap.y / viewSize.height).applying(toImage)
@@ -91,15 +211,25 @@ final class FocusController: ObservableObject {
             DispatchQueue.main.async {
                 self.busy = false
                 guard var z = zone.zone else {
-                    self.message = "No se encontró una pieza ahí; toca más cerca del objeto"
+                    self.framing = true             // se queda esperando otro toque
+                    self.message = "No se encontró un objeto ahí; toca más cerca de él"
                     return
                 }
-                self.counter += 1
-                z.name = "Pieza \(self.counter)"
-                self.publish(self.zones + [z])
-                let s = z.half * 200
-                self.message = String(format: "%@ enfocada (%.0f × %.0f × %.0f cm)%@. Acércate a 30–60 cm y rodéala.",
-                                      z.name, s.x, s.z, s.y, zone.byAI ? "" : " · zona alrededor del punto")
+                if let k = self.zones.firstIndex(where: { $0.contains(z.center) }) {
+                    // tocar otra vez el mismo objeto: su caja se rehace (con el mismo nombre)
+                    z.name = self.zones[k].name
+                    var list = self.zones
+                    list[k] = z
+                    self.selectedID = z.id
+                    self.publish(list)
+                } else {
+                    self.counter += 1
+                    z.name = "Objeto \(self.counter)"
+                    self.selectedID = z.id
+                    self.publish(self.zones + [z])
+                }
+                self.flash(String(format: "%@ encuadrado (%@)%@. Pellizca para ajustar la caja; acércate a 30–60 cm y rodéalo.",
+                                  z.name, z.sizeText, zone.byAI ? "" : " · caja alrededor del punto"))
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         }
@@ -177,12 +307,12 @@ final class FocusController: ObservableObject {
             CVPixelBufferUnlockBaseAddress(mask, .readOnly)
         }
         if pts.count >= 40 {
-            // caja robusta: percentiles 2–98 % por eje y 3 cm de margen
+            // caja robusta: percentiles 2–98 % por eje y 2 cm de margen (3 cm dejaba mucha mesa dentro de la caja)
             func pct(_ a: [Float], _ f: Float) -> Float { a.sorted()[min(a.count - 1, Int(Float(a.count - 1) * f))] }
             let xs = pts.map { $0.x }, ys = pts.map { $0.y }, zs = pts.map { $0.z }
             let lo = SIMD3<Float>(pct(xs, 0.02), pct(ys, 0.02), pct(zs, 0.02))
             let hi = SIMD3<Float>(pct(xs, 0.98), pct(ys, 0.98), pct(zs, 0.98))
-            let half = (hi - lo) / 2 + 0.03
+            let half = (hi - lo) / 2 + 0.02
             // si la "pieza" es enorme (una pared, el piso) no sirve como zona de detalle
             if half.x < 1.2, half.y < 1.2, half.z < 1.2 {
                 return (FocusZone(id: UUID().uuidString, name: "", center: (lo + hi) / 2,
@@ -196,22 +326,35 @@ final class FocusController: ObservableObject {
 
     // MARK: Dibujo (caja en la cámara)
 
+    /// Las 12 aristas de la caja como barras delgadas (una línea de OpenGL/Metal mide 1 píxel y casi no se ve) y,
+    /// encima, el nombre. La caja elegida va completa; las demás un poco más tenues.
     private func redraw() {
         root.childNodes.forEach { $0.removeFromParentNode() }
         for z in zones {
+            let chosen = z.id == selectedID || zones.count == 1
             let n = SCNNode()
             let c = z.center, h = z.half
-            var corners: [SCNVector3] = []
-            for sx in [-1, 1] as [Float] { for sy in [-1, 1] as [Float] { for sz in [-1, 1] as [Float] {
-                corners.append(SCNVector3(c.x + sx * h.x, c.y + sy * h.y, c.z + sz * h.z))
-            } } }
-            let edges: [Int32] = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7]
-            let g = SCNGeometry(sources: [SCNGeometrySource(vertices: corners)],
-                                elements: [SCNGeometryElement(indices: edges, primitiveType: .line)])
-            g.firstMaterial = MeasureController.overlayMaterial(color)
-            let box = SCNNode(geometry: g)
-            box.renderingOrder = 90
-            n.addChildNode(box)
+            let t: CGFloat = 0.0012
+            let material = MeasureController.overlayMaterial(color)
+            material.transparency = chosen ? 1 : 0.55
+            func bar(_ w: Float, _ hh: Float, _ l: Float, _ x: Float, _ y: Float, _ zz: Float) {
+                let box = SCNBox(width: CGFloat(w), height: CGFloat(hh), length: CGFloat(l), chamferRadius: 0)
+                box.firstMaterial = material
+                let node = SCNNode(geometry: box)
+                node.position = SCNVector3(x, y, zz)
+                node.renderingOrder = 90
+                n.addChildNode(node)
+            }
+            let tt = Float(t)
+            for sy in [-1, 1] as [Float] { for sz in [-1, 1] as [Float] {
+                bar(2 * h.x + tt, tt, tt, c.x, c.y + sy * h.y, c.z + sz * h.z)          // a lo ancho (X)
+            } }
+            for sx in [-1, 1] as [Float] { for sz in [-1, 1] as [Float] {
+                bar(tt, 2 * h.y + tt, tt, c.x + sx * h.x, c.y, c.z + sz * h.z)          // a lo alto (Y)
+            } }
+            for sx in [-1, 1] as [Float] { for sy in [-1, 1] as [Float] {
+                bar(tt, tt, 2 * h.z + tt, c.x + sx * h.x, c.y + sy * h.y, c.z)          // a lo largo (Z)
+            } }
             let text = SCNText(string: z.name, extrusionDepth: 0)
             text.font = UIFont.systemFont(ofSize: 10, weight: .bold)
             text.flatness = 0.1
@@ -219,8 +362,8 @@ final class FocusController: ObservableObject {
             let tn = SCNNode(geometry: text)
             let (a, b) = text.boundingBox
             tn.pivot = SCNMatrix4MakeTranslation((a.x + b.x) / 2, a.y, 0)
-            tn.scale = SCNVector3(0.003, 0.003, 0.003)
-            tn.position = SCNVector3(c.x, c.y + h.y + 0.02, c.z)
+            tn.scale = SCNVector3(0.0014, 0.0014, 0.0014)
+            tn.position = SCNVector3(c.x, c.y + h.y + 0.012, c.z)
             tn.constraints = [SCNBillboardConstraint()]
             tn.renderingOrder = 91
             n.addChildNode(tn)
@@ -229,7 +372,8 @@ final class FocusController: ObservableObject {
     }
 }
 
-/// Indicación (acércate / aléjate / lista), fichas de las piezas con su avance y ✕ para quitarlas.
+/// Indicación (acércate / aléjate / lista), fichas de los objetos con su avance y ✕ para quitarlos, y los botones para
+/// ajustar la caja (− / +, o pellizcando la cámara) y para ver solo el objeto.
 struct FocusBar: View {
     @ObservedObject var focus: FocusController
     let guide: ScanGuide?
@@ -242,8 +386,11 @@ struct FocusBar: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if let m = focus.message {
-                pill(m, icon: "scope", bg: nil, fg: .primary)
+            if focus.framing {
+                pill(focus.message ?? "Toca el objeto en la pantalla para encuadrarlo", icon: "hand.tap.fill",
+                     bg: amber.opacity(0.95), fg: .black, big: true)
+            } else if let m = focus.message {
+                pill(m, icon: "viewfinder", bg: nil, fg: .primary)
             } else if let g = guide {
                 HStack(spacing: 8) {
                     switch g.kind {
@@ -255,9 +402,9 @@ struct FocusBar: View {
                     }
                     voiceButton
                 }
-            } else if scanning {
+            } else if scanning && focus.zones.isEmpty {
                 HStack(spacing: 8) {
-                    pill("Toca una pieza para enfocarla en detalle", icon: "hand.tap.fill",
+                    pill("Botón Objeto: encuadra una pieza para el máximo detalle", icon: "viewfinder",
                          bg: nil, fg: .primary)
                     voiceButton
                 }
@@ -266,25 +413,60 @@ struct FocusBar: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(focus.zones) { z in
-                            let p = progress[z.id] ?? 0
-                            let done = p >= 100
-                            HStack(spacing: 6) {
-                                Image(systemName: done ? "checkmark.circle.fill" : "scope")
-                                Text(done ? "\(z.name) lista" : "\(z.name) · \(p) %")
-                                Button { focus.remove(z.id) } label: { Image(systemName: "xmark.circle.fill") }
-                                    .accessibilityLabel("Quitar \(z.name)")
-                            }
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background((done ? green : amber).opacity(0.92), in: Capsule(style: .continuous))
-                            .foregroundStyle(.black)
+                            chip(z)
                         }
                     }
                     .padding(.horizontal, 16)
                 }
+                adjustRow
             }
         }
         .animation(.snappy(duration: 0.25), value: guide?.kind)
+        .animation(.snappy(duration: 0.25), value: focus.framing)
+    }
+
+    private func chip(_ z: FocusZone) -> some View {
+        let p = progress[z.id] ?? 0
+        let done = p >= 100
+        let chosen = z.id == focus.selectedID || focus.zones.count == 1
+        return HStack(spacing: 6) {
+            Image(systemName: done ? "checkmark.circle.fill" : "viewfinder")
+            Text(done ? "\(z.name) lista" : "\(z.name) · \(p) %")
+            Button { focus.remove(z.id) } label: { Image(systemName: "xmark.circle.fill") }
+                .accessibilityLabel("Quitar \(z.name)")
+        }
+        .font(.caption.weight(.semibold).monospacedDigit())
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background((done ? green : amber).opacity(0.92), in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(Color.white, lineWidth: chosen && focus.zones.count > 1 ? 2 : 0))
+        .foregroundStyle(.black)
+        .contentShape(Capsule(style: .continuous))
+        .onTapGesture { focus.choose(z.id) }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// − / + para la caja elegida (también se ajusta pellizcando la cámara) y «Solo objeto».
+    private var adjustRow: some View {
+        HStack(spacing: 10) {
+            Button { focus.scaleSelected(by: 1 / 1.1) } label: { Image(systemName: "minus") }
+                .buttonStyle(HUDIconButtonStyle())
+                .accessibilityLabel("Caja más chica")
+            Button { focus.scaleSelected(by: 1.1) } label: { Image(systemName: "plus") }
+                .buttonStyle(HUDIconButtonStyle())
+                .accessibilityLabel("Caja más grande")
+            Button { focus.onlyObject.toggle() } label: {
+                Label("Solo objeto", systemImage: focus.onlyObject ? "checkmark.circle.fill" : "circle")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 14).frame(height: 44)
+                    .background(.regularMaterial, in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .accessibilityLabel("Ver solo el objeto")
+            .accessibilityValue(focus.onlyObject ? "activado" : "desactivado")
+        }
+        .sensoryFeedback(.selection, trigger: focus.onlyObject)
     }
 
     private var voiceButton: some View {
@@ -315,5 +497,46 @@ struct FocusBar: View {
                 .hudCapsule()
                 .foregroundStyle(fg)
         }
+    }
+}
+
+// MARK: - Botones para encuadrar
+
+/// Panel extendido: encuadra un objeto (o cancela el encuadre) para sacarle el máximo detalle.
+struct FrameObjectButton: View {
+    @ObservedObject var focus: FocusController
+    let action: () -> Void
+
+    private var title: String {
+        if focus.framing { return "Cancelar encuadre" }
+        return focus.zones.isEmpty ? "Encuadrar objeto (máximo detalle)" : "Encuadrar otro objeto"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: focus.framing ? "xmark.circle" : "viewfinder")
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Theme.accent)
+        .accessibilityHint("Toca el objeto en la pantalla para ponerle una caja y escanearlo con el máximo detalle")
+    }
+}
+
+/// Panel minimizado (mientras escaneas): el mismo botón, redondo y flotante, a la izquierda del botón de escanear.
+struct ObjectFlankButton: View {
+    @ObservedObject var focus: FocusController
+    let action: () -> Void
+
+    var body: some View {
+        HUDFloatingAction(title: focus.framing ? "Cancelar" : "Objeto",
+                          symbol: focus.framing ? "xmark" : "viewfinder",
+                          active: focus.framing, action: action)
+            .accessibilityHint("Toca el objeto en la pantalla para ponerle una caja y escanearlo con el máximo detalle")
     }
 }

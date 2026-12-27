@@ -11,6 +11,8 @@ enum ModelPipeline {
     enum Failure: LocalizedError {
         case tooFewFrames
         case noSurface
+        case noSurfaceInBox
+        case noBox
         case lowSpace
 
         var errorDescription: String? {
@@ -19,6 +21,10 @@ enum ModelPipeline {
                 return "El escaneo tiene muy pocas fotos con profundidad. Escanea un poco más y vuelve a intentarlo."
             case .noSurface:
                 return "No se encontró superficie suficiente. Escanea con más cobertura (a menos de 3 m, sin moverte muy rápido)."
+            case .noSurfaceInBox:
+                return "No se encontró superficie dentro de la caja del objeto. Encuádralo otra vez y escanéalo de cerca (30–60 cm), rodeándolo despacio."
+            case .noBox:
+                return "Este escaneo no tiene un objeto encuadrado. Usa «Encuadrar objeto» antes o durante el escaneo."
             case .lowSpace:
                 return "El iPhone casi no tiene espacio libre. Borra escaneos viejos en \"Mis escaneos\" y vuelve a intentarlo."
             }
@@ -29,7 +35,8 @@ enum ModelPipeline {
         var mesh: TriMesh
         var stepURL: URL
         var stlURL: URL?               // el mismo modelo en STL (nil si no se pudo escribir)
-        var faces: Int
+        var faces: Int                 // caras del STEP
+        var stlFaces: Int              // caras del STL (en un objeto es más detallado que el STEP)
         var bytes: Int
         var stlBytes: Int
         var voxel: Float
@@ -52,12 +59,18 @@ enum ModelPipeline {
 
     /// Arma el modelo de `framesDir` y lo guarda como STEP en `outputURL` (y como STL con el mismo nombre y las mismas
     /// caras). Lanza `Cancelled` si `isCancelled()` devuelve true en cualquier momento.
+    ///
+    /// `crop`: cajas de objetos encuadrados (zonas.json). Con cajas solo se modela lo de adentro, con el vóxel más fino
+    /// que da el LiDAR (2 mm), y el STL sale con todo el detalle (`targetFaces`) mientras que el STEP se arma con una malla
+    /// más ligera (`stepFaces`), porque un CAD tarda mucho en abrir un STEP con cientos de miles de caras.
     static func build(framesDir: URL, targetFaces: Int, voxelScale: Float = 1, outputURL: URL,
+                      crop: [CropBox] = [], stepFaces: Int? = nil,
                       progress: @escaping Progress,
                       isCancelled: @escaping () -> Bool) throws -> Outcome {
         func check() throws {
             if isCancelled() { throw Cancelled() }
         }
+        let objectMode = !crop.isEmpty
 
         // 1) fotos y poses
         progress(0.0, "Leyendo las fotos del escaneo…", true)
@@ -67,15 +80,18 @@ enum ModelPipeline {
         try check()
 
         // 2) tamaño de lo escaneado → tamaño de vóxel
-        progress(0.03, "Midiendo lo escaneado…", true)
-        let area = VoxelPlanner.estimateArea(frames: frames, isCancelled: isCancelled)
+        progress(0.03, objectMode ? "Midiendo el objeto…" : "Midiendo lo escaneado…", true)
+        let area = VoxelPlanner.estimateArea(frames: frames, crop: crop, isCancelled: isCancelled)
         try check()
-        if area < 0.05 { throw Failure.noSurface }
-        let voxel = Swift.min(0.06, VoxelPlanner.chooseVoxel(area: area) * Swift.max(voxelScale, 1))
+        if area < (objectMode ? 0.004 : 0.05) { throw objectMode ? Failure.noSurfaceInBox : Failure.noSurface }
+        let voxel: Float = objectMode
+            ? VoxelPlanner.chooseObjectVoxel(area: area)
+            : Swift.min(0.06, VoxelPlanner.chooseVoxel(area: area) * Swift.max(voxelScale, 1))
         progress(0.08, "Vóxel de \(String(format: "%.1f", Double(voxel) * 1000)) mm", true)
 
         // 3) unir la profundidad de todas las vistas y sacar la superficie
-        let fused = try fuse(frames: frames, voxel: voxel, area: area, progress: progress, isCancelled: isCancelled)
+        let fused = try fuse(frames: frames, voxel: voxel, area: area, crop: crop,
+                             progress: progress, isCancelled: isCancelled)
         let rawTriangles = fused.triangleCount
         try check()
 
@@ -83,7 +99,7 @@ enum ModelPipeline {
         progress(0.65, "Limpiando la malla…", true)
         let manifold = MeshTools.removeNonManifold(fused).mesh
         let cleaned = MeshTools.dropSmallComponents(manifold)
-        if cleaned.triangleCount < 100 { throw Failure.noSurface }
+        if cleaned.triangleCount < 100 { throw objectMode ? Failure.noSurfaceInBox : Failure.noSurface }
         try check()
 
         // 5) simplificar
@@ -105,20 +121,52 @@ enum ModelPipeline {
         try check()
 
         // 6) archivos STEP y STL
-        progress(0.92, "Escribiendo los archivos STEP y STL (\(countText(finalMesh.triangleCount)) caras)…", true)
         let stlURL = outputURL.deletingPathExtension().appendingPathExtension("stl")
-        let info = try StepWriter.write(finalMesh, name: outputURL.deletingPathExtension().lastPathComponent,
-                                        to: outputURL, minShellFaces: 12, stlURL: stlURL,
-                                        progress: { p in progress(0.92 + 0.08 * p, nil, false) },
+        var stepMesh = finalMesh
+        var separateStl = false
+        if let limit = stepFaces, finalMesh.triangleCount > limit {
+            // objeto: el STL lleva todo el detalle y el STEP una malla más ligera (se abre en un CAD sin tardar minutos)
+            separateStl = true
+            progress(0.90, "Preparando el STEP ligero (\(countText(limit)) caras)…", true)
+            var m = QuadricSimplifier(finalMesh).run(target: limit,
+                                                     progress: { p in progress(0.90 + 0.02 * p, nil, false) },
+                                                     isCancelled: isCancelled)
+            try check()
+            let lite = MeshTools.dropTinyEdgeIslands(m, minTriangles: Swift.max(30, m.triangleCount / 1000))
+            if lite.mesh.triangleCount >= 4 { m = lite.mesh }
+            stepMesh = MeshTools.orientConsistently(m).mesh
+            try check()
+        }
+        progress(0.92, "Escribiendo los archivos STEP y STL (\(countText(stepMesh.triangleCount)) caras)…", true)
+        let stepShare = separateStl ? 0.04 : 0.08
+        let info = try StepWriter.write(stepMesh, name: outputURL.deletingPathExtension().lastPathComponent,
+                                        to: outputURL, minShellFaces: 12, stlURL: separateStl ? nil : stlURL,
+                                        progress: { p in progress(0.92 + stepShare * p, nil, false) },
                                         isCancelled: isCancelled)
+        var stlBytes = info.stlBytes
+        var stlFaces = info.faces
+        if separateStl {
+            progress(0.96, "Escribiendo el STL de máximo detalle (\(countText(finalMesh.triangleCount)) caras)…", true)
+            do {
+                let w = try StepWriter.writeStlOnly(finalMesh, to: stlURL, isCancelled: isCancelled)
+                stlBytes = w.bytes
+                stlFaces = w.faces
+            } catch StepWriter.StepError.cancelled {
+                try? FileManager.default.removeItem(at: outputURL)         // sin archivos a medias
+                throw StepWriter.StepError.cancelled
+            } catch {
+                stlBytes = 0
+                stlFaces = 0
+            }
+        }
 
         var dims = ""
         if let b = finalMesh.bounds {
             dims = String(format: "%.2f × %.2f × %.2f m (X × alto × Z)",
                           b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z)
         }
-        return Outcome(mesh: finalMesh, stepURL: outputURL, stlURL: info.stlBytes > 0 ? stlURL : nil,
-                      faces: info.faces, bytes: info.bytes, stlBytes: info.stlBytes,
+        return Outcome(mesh: finalMesh, stepURL: outputURL, stlURL: stlBytes > 0 ? stlURL : nil,
+                      faces: info.faces, stlFaces: stlFaces, bytes: info.bytes, stlBytes: stlBytes,
                       voxel: voxel, area: area, rawTriangles: rawTriangles,
                       cleanTriangles: cleaned.triangleCount,
                       closedShells: info.closedShells, openShells: info.openShells, dimensions: dims)
@@ -126,25 +174,27 @@ enum ModelPipeline {
 
     /// Une todas las vistas en un volumen de distancias y devuelve la superficie. El volumen (lo que más
     /// memoria ocupa) se libera al salir de esta función, antes de limpiar y simplificar la malla.
-    private static func fuse(frames: [SavedFrame], voxel: Float, area: Double,
+    private static func fuse(frames: [SavedFrame], voxel: Float, area: Double, crop: [CropBox],
                              progress: @escaping Progress,
                              isCancelled: @escaping () -> Bool) throws -> TriMesh {
-        let volume = TSDFVolume(voxel: voxel)
+        // un objeto se ve de cerca y con mucho ruido por lectura: más truncamiento (8 mm con vóxel de 2 mm) para no abrir huecos
+        let volume = TSDFVolume(voxel: voxel, truncVoxels: crop.isEmpty ? 3.0 : 4.0)
         volume.reserve(blocks: VoxelPlanner.expectedBlocks(area: area, voxel: voxel))
         let n = frames.count
         for (k, f) in frames.enumerated() {
             if isCancelled() { throw Cancelled() }
             autoreleasepool {
                 if let z = FrameStore.readDepth(f) {
-                    volume.integrate(depth: z, frame: f)
+                    volume.integrate(depth: z, frame: f, crop: crop)
                 }
             }
             progress(0.08 + 0.47 * Double(k + 1) / Double(n), "Uniendo la profundidad: vista \(k + 1) de \(n)…", false)
         }
         if isCancelled() { throw Cancelled() }
         progress(0.55, "Sacando la superficie…", true)
-        let mesh = volume.extractSurface(minWeight: 2, isCancelled: isCancelled)
+        var mesh = volume.extractSurface(minWeight: 2, isCancelled: isCancelled)
         if isCancelled() { throw Cancelled() }
+        if !crop.isEmpty { mesh = MeshTools.crop(mesh, boxes: crop, margin: 0.004) }
         return mesh
     }
 }

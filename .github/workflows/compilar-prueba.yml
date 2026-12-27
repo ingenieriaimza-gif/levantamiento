@@ -43,13 +43,15 @@ jobs:
           unzip -q pruebas_ios/escaneo_sintetico.zip -d prueba/datos
           swiftc -O -wmo -o prueba/prueba_modelado \
             Levanta/StepExport.swift Levanta/StlExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
-            Levanta/ModelPipeline.swift pruebas_ios/main.swift > prueba/compilacion.log 2>&1
+            Levanta/ObjectCrop.swift Levanta/ModelPipeline.swift pruebas_ios/main.swift > prueba/compilacion.log 2>&1
           code=$?
           echo "== compilación de la prueba (código $code) =="; head -n 80 prueba/compilacion.log
           fallo=$code
           if [ $code -eq 0 ]; then
             # normal con las pruebas de cancelar / escaneo vacío; ligero y detallado por separado (memoria de cada uno)
-            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 50000@1.5 > prueba/ejecucion_50000.log 2>&1
+            # (además el modelo «Objeto»: la caja del motor azul del escaneo de prueba y sus 6 caras reales)
+            prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 50000@1.5 \
+              --objeto 0.35,1.06,-0.45,0.255,0.17,0.18 --planos 0.125,0.575,0.92,1.20,-0.60,-0.30 > prueba/ejecucion_50000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
             prueba/prueba_modelado prueba/datos/RGBD_sintetico prueba/salida 15000@3.0 --solo > prueba/ejecucion_15000.log 2>&1
             c=$?; [ $c -ne 0 ] && fallo=$c
@@ -95,7 +97,7 @@ jobs:
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           grep -E "error:" xcodebuild.log | sort -u | head -200 > errores.txt || true
-          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|StlExport|OpenInApp|MeshSimplifier|ScanEngine|ContentView)\.swift" | sort -u | head -200 > avisos.txt || true
+          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|StlExport|OpenInApp|MeshSimplifier|ScanEngine|ContentView|FocusZones|ObjectCrop|DemoPoints|DemoMode|LivePointStyle|Theme)\.swift" | sort -u | head -200 > avisos.txt || true
           grep -E "BUILD (SUCCEEDED|FAILED)" xcodebuild.log > estado_build.txt || true
           echo "== errores =="; cat errores.txt
           echo "== avisos de los archivos nuevos =="; cat avisos.txt
@@ -153,11 +155,11 @@ jobs:
       matrix:
         include:
           - grupo: a
-            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor"
+            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja"
             grandes: "escaneando-iphone-abierto"
           - grupo: b
-            escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara"
-            grandes: "reubicar escaneos"
+            escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara objeto-encuadrar objeto-caja-abierto"
+            grandes: "reubicar escaneos objeto-caja-abierto"
     steps:
       - uses: actions/checkout@v4
 
@@ -256,7 +258,11 @@ jobs:
           xcrun simctl ui "$UDID" content_size large >> capturas/arranque.txt 2>&1
           # registro de la app (errores y cierres) durante toda la prueba
           xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'process == "Levanta"' 2>/dev/null | tail -n 600 > capturas/registro_app.txt
-          for f in capturas/*.png; do sips -Z 1300 "$f" >/dev/null 2>&1; done
+          # (las de los puntos y la caja se dejan a tamaño completo: sirven para medir cuántos píxeles mide cada punto)
+          for f in capturas/*.png; do
+            case "$(basename "$f")" in puntos.png|objeto-caja.png) continue ;; esac
+            sips -Z 1300 "$f" >/dev/null 2>&1
+          done
           # si la app se cerró sola en el simulador, el informe de cierre queda aquí
           ls -la "$HOME/Library/Logs/DiagnosticReports" > capturas/cierres.txt 2>&1
           for f in "$HOME"/Library/Logs/DiagnosticReports/Levanta*; do [ -f "$f" ] && head -c 6000 "$f" > "capturas/cierre_$(basename "$f").txt"; done

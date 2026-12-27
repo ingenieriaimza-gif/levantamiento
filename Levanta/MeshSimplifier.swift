@@ -36,6 +36,30 @@ enum MeshTools {
         return out
     }
 
+    /// Se queda con los triángulos cuyo centro cae dentro de alguna de las cajas (agrandadas `margin` metros):
+    /// recorta el modelo de un objeto encuadrado y quita lo que quedó pegado afuera de la caja.
+    static func crop(_ mesh: TriMesh, boxes: [CropBox], margin: Float) -> TriMesh {
+        if boxes.isEmpty { return mesh }
+        let nv = mesh.vertices.count
+        var out = TriMesh()
+        out.vertices = mesh.vertices
+        out.triangles.reserveCapacity(mesh.triangles.count)
+        var t = 0
+        while t + 2 < mesh.triangles.count {
+            let ia = mesh.triangles[t], ib = mesh.triangles[t + 1], ic = mesh.triangles[t + 2]
+            t += 3
+            let a = Int(ia), b = Int(ib), c = Int(ic)
+            if a < 0 || b < 0 || c < 0 || a >= nv || b >= nv || c >= nv { continue }
+            let centroid = (mesh.vertices[a] + mesh.vertices[b] + mesh.vertices[c]) / 3
+            if ObjectCrop.contains(boxes, centroid, margin: margin) {
+                out.triangles.append(ia)
+                out.triangles.append(ib)
+                out.triangles.append(ic)
+            }
+        }
+        return compact(out)
+    }
+
     @inline(__always) private static func edgeKey(_ a: Int32, _ b: Int32) -> UInt64 {
         let lo = UInt64(UInt32(Swift.min(a, b)))
         let hi = UInt64(UInt32(Swift.max(a, b)))
