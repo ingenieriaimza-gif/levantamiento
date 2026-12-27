@@ -23,18 +23,18 @@ enum LivePointStyle: String, CaseIterable, Identifiable {
 
     /// Radio fijo del punto en pantalla (el de SceneKit, en píxeles: la mitad de su ancho). nil = tamaño real de la celda.
     /// (Con 0.8 —un punto de 1.6 píxeles— el color real casi no se distinguía de la imagen de la cámara: de cerca los puntos
-    /// de 2 mm quedan a ~10 píxeles uno del otro y eran apenas una pizca. Con 2.0 se ven claros y siguen siendo finos.)
+    /// de 2 mm quedan a ~10 píxeles uno del otro y eran apenas una pizca. Con 2.0 aún salían de 2 píxeles; con 3.0 se ven claros y siguen siendo finos.)
     /// - En color real todos los puntos son iguales.
     /// - En cobertura, lo que ya quedó bien (verde) va más chico y lo que falta (amarillo/rojo) más grande,
     ///   para que el ojo se vaya a donde hay que repasar.
     func fixedRadius(coverage: Bool, strong: Bool) -> CGFloat? {
         switch self {
         case .fine:
-            if !coverage { return 2.0 }
-            return strong ? 2.6 : 1.5
-        case .normal:
             if !coverage { return 3.0 }
             return strong ? 3.6 : 2.2
+        case .normal:
+            if !coverage { return 4.5 }
+            return strong ? 5.2 : 3.2
         case .big:
             return nil
         }

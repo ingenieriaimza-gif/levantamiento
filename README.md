@@ -3,7 +3,14 @@
 App propia que usa directamente el sensor LiDAR del iPhone (ARKit) para crear nubes de puntos
 con color, en metros reales, y guardarlas como PLY.
 
-## Qué hace la versión 0.9 (0.9.3)
+## Qué hace la versión 0.9 (0.9.4)
+
+- **Encuadrar objeto** (0.9.4): toca el objeto y queda dentro de una caja; dentro se graba a 2 mm y el nivel «Objeto»
+  crea un STL detallado y un STEP ligero solo de lo de adentro.
+- **Revisar con Claude** (0.9.4, opcional): el iPhone calcula qué lados faltan y, si guardas tu clave de la API de
+  Anthropic, Claude mira unos recortes del objeto y te dice cómo completarlo.
+- **Ojos de Claude en la PC**: la herramienta `objeto` del conector entrega la malla del objeto sin la mesa y sus fotos
+  para redibujarlo en SolidWorks (requiere modo de prueba activo antes de escanear).
 
 - **Interfaz al estilo de Apple** (0.9.3, app del iPhone): todo el HUD usa materiales del sistema (vidrio esmerilado con
   borde fino), esquinas continuas, símbolos SF, zonas de toque de 44 pt, texto que sigue el tamaño de letra del
