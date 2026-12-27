@@ -261,6 +261,38 @@ def t_imagenes(a):
     return out
 
 
+def t_objeto(a):
+    d = _escaneo(a.get("carpeta"))
+    if not os.path.exists(os.path.join(d, "frames.jsonl")):
+        raise Fallo("Este escaneo ya no tiene sus fotos. Activa el modo de prueba y haz un escaneo nuevo con el objeto "
+                    "encuadrado.")
+    t = _trabajo()
+    p = _programa()
+    if (t and t["en_curso"]) or (p and p.get("procesando")):
+        raise Fallo("La PC está creando un modelo; espera a que termine.")
+    py = sys.executable
+    if os.path.basename(py).lower() == "pythonw.exe":
+        py = os.path.join(os.path.dirname(py), "python.exe")
+    try:
+        r = subprocess.run([py, "-I", "-X", "utf8", os.path.join(TOOLS, "objeto.py"), d], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=240, stdin=subprocess.DEVNULL,
+                           creationflags=0x08000000 if os.name == "nt" else 0)
+    except subprocess.TimeoutExpired:
+        raise Fallo("Preparar el objeto tardó demasiado (más de 4 minutos).")
+    if r.returncode != 0:
+        fallo = next((x[8:] for x in r.stdout.splitlines() if x.startswith("@@ERROR ")), None)
+        raise Fallo(fallo or ("No se pudo preparar el objeto: " + (r.stderr or r.stdout)[-800:]))
+    sal = os.path.join(d, "objeto")
+    info = _leer_json(os.path.join(sal, "objeto.json"))
+    if info is None:
+        raise Fallo("No se generó la información del objeto.")
+    out = _texto(info)
+    for foto in info.get("fotos", []):
+        out.append({"type": "text", "text": f"{foto['lado']}, a {foto['distancia_cm']} cm:"})
+        out.append(_imagen(os.path.join(sal, foto["archivo"]), int(min(2000, max(200, a.get("max_lado", 1100))))))
+    return out
+
+
 def t_procesar_prueba(a):
     d = _escaneo(a.get("carpeta"))
     nombre = a.get("nombre") or time.strftime("p%m%d_%H%M")
@@ -432,6 +464,14 @@ HERRAMIENTAS = [
       "max_lado": {"type": "integer", "description": "lado mayor en píxeles (def. 1400, máx. 2000)"},
       "recorte": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}},
      ["carpeta"], t_imagenes),
+    ("objeto", "Los ojos sobre el objeto que el usuario encuadró en el iPhone: reconstruye solo ese objeto a 2 mm "
+     "sin la mesa (STL en mm, Z arriba, origen al centro de su base), y devuelve sus medidas, los lados vistos y sin "
+     "ver y hasta 6 fotos recortadas desde ángulos distintos. Para redibujarlo limpio en SolidWorks: mira las fotos, "
+     "usa el STL como referencia (slice_mesh para sacar secciones, compare_with_mesh para comprobar) y dibuja con "
+     "operaciones reales. La precisión del LiDAR es de unos milímetros: pide al usuario las medidas críticas con "
+     "vernier. Si faltan lados, dile cómo mover el iPhone. Puede tardar un par de minutos.",
+     {"carpeta": S(), "max_lado": {"type": "integer", "description": "lado mayor de las fotos (def. 1100)"}},
+     ["carpeta"], t_objeto),
     ("procesar_prueba", "Vuelve a crear el modelo de un escaneo que conserva sus fotos, en la carpeta pruebas/<nombre> "
      "de ese escaneo (no toca el resultado de Navisworks). 'env': ajustes LEVANTA_*/RGBD_* (p. ej. "
      "LEVANTA_LAMBDA_VECINOS, LEVANTA_AFINAR_FOTOS, LEVANTA_MM_POR_PIXEL); 'args': opciones extra de procesar_rgbd "
