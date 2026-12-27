@@ -51,6 +51,7 @@ from aiohttp import WSMsgType, web  # noqa: E402
 
 ARKIT_TO_CV = np.diag([1.0, -1.0, -1.0, 1.0])
 MSG_FRAME, MSG_START, MSG_END, MSG_DISCARD, MSG_MEASURES, MSG_ZONES, MSG_PHOTO = 1, 2, 3, 4, 5, 6, 7
+MSG_REPORTE = 8          # reporte de fallos del iPhone (texto)
 MSG_MESH, MSG_STATUS, MSG_MEASURES_OUT = 10, 11, 12
 
 
@@ -289,7 +290,7 @@ class Server:
         self.phone_measures = []
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)   # fusión: un hilo
         self.status = {"cuadros": 0, "clave": 0, "mensaje": "Esperando al iPhone", "procesando": False,
-                       "resultados": [], "mano": True}     # sabe armar «pieza en la mano»
+                       "resultados": [], "mano": True, "diag": True}     # sabe armar «pieza en la mano»
         self.disco_lleno = False
         # trabajo pesado en curso (crear el modelo, vista foto, HTML): para poder verlo por dentro y cancelarlo
         self.proc_actual = None
@@ -376,7 +377,18 @@ class Server:
                     continue
                 try:
                     kind, h, data = unpack(msg.data)
-                    if kind == MSG_START:
+                    if kind == MSG_REPORTE:
+                        try:
+                            with open(os.path.join(self.root, "reporte_iphone.txt"), "wb") as f:
+                                f.write(bytes(data[-400_000:]))
+                        except OSError as e:
+                            print(f"No se pudo guardar el reporte del iPhone: {e}", flush=True)
+                    elif kind == MSG_START:
+                        # si quedó abierto un escaneo del otro modo (la app se cerró a medias), no se mezclan
+                        if self.session is not None and (h.get("modo") == "mano") != (self.session.seguidor is not None):
+                            vieja, self.session, self.last_mesh = self.session, None, None
+                            await loop.run_in_executor(self.pool, vieja.close)
+                            await self.send_status(f"Quedó guardado sin terminar: {vieja.name}")
                         if self.session is None:
                             name = h.get("nombre") or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
                             refiner = await self.live_refiner()

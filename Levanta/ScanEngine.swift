@@ -9,6 +9,11 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     // MARK: Estado visible en la interfaz (solo se modifica en el hilo principal)
     @Published var isScanning = false {
+        willSet {
+            if newValue != isScanning {
+                Diag.log(newValue ? "Empieza a escanear" : "Detiene el escaneo (\(keyframeCount) cuadros)")
+            }
+        }
         didSet { if isScanning != oldValue { updateTorch() } }
     }
     /// Flash: se deja activado antes de escanear; la linterna prende solo mientras se escanea.
@@ -1042,6 +1047,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        Diag.log("Cámara interrumpida")
         if scanning && sums.count > 2000 && !lostWhileScanning {
             lostWhileScanning = true
             DispatchQueue.main.async { self.needRelocalize = true }
@@ -1062,6 +1068,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         let code = (error as? ARError)?.code
+        Diag.log("!! Error de la cámara (ARKit): \(error.localizedDescription)")
         DispatchQueue.main.async {
             if code == .cameraUnauthorized {
                 self.cameraDenied = true

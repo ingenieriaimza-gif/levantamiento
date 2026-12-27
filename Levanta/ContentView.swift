@@ -623,6 +623,7 @@ struct SettingsView: View {
                 LiveViewSection(engine: engine)
                 PCSettingsSection(engine: engine, link: engine.link)
                 ClaudeSettingsSection()
+                DiagnosticsSection(engine: engine, link: engine.link)
                 Section {
                     LabeledContent("Versión", value: "\(PCLink.ownVersion) (\(PCLink.ownBuild))")
                 } header: {

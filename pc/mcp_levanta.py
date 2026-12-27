@@ -424,6 +424,18 @@ def t_registro(a):
     return _texto(_cola(os.path.join(BASE, "registro.txt"), int(a.get("lineas", 80))) or "(registro vacío)")
 
 
+def t_iphone(a):
+    p = os.path.join(BASE, "reporte_iphone.txt")
+    texto = _leer(p, 200000)
+    if texto is None:
+        return _texto("El iPhone todavía no ha dejado su reporte. Abre la app (0.9.7 o más) y conéctala a la PC.")
+    lineas = texto.splitlines()
+    if a.get("solo_fallos"):
+        lineas = [x for x in lineas if "!!" in x or "❌" in x or "COMENTARIO" in x or "=== " in x]
+    return _texto("Recibido: " + time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(p))) + "\n"
+                  + "\n".join(lineas[-int(a.get("lineas", 150)):]))
+
+
 def t_borrar_prueba(a):
     d = _escaneo(a.get("carpeta"))
     if not NOMBRE_OK.match(a.get("prueba", "")):
@@ -489,6 +501,9 @@ HERRAMIENTAS = [
      {"que": S(enum=["programa", "prueba"])}, ["que"], t_cancelar),
     ("registro", "Últimas líneas del registro del programa Levantamiento 3D (errores, conexiones del iPhone).",
      {"lineas": {"type": "integer"}}, [], t_registro),
+    ("iphone", "Reporte de fallos de la app del iPhone: cierres, errores de cámara y conexión, resultados de "
+     "'Probar todo' y comentarios del usuario. solo_fallos=true deja solo lo que salió mal.",
+     {"solo_fallos": {"type": "boolean"}, "lineas": {"type": "integer"}}, [], t_iphone),
     ("borrar_prueba", "Borra la carpeta de una prueba (pruebas/<nombre>) para liberar disco. No toca el escaneo.",
      {"carpeta": S(), "prueba": S()}, ["carpeta", "prueba"], t_borrar_prueba),
 ]

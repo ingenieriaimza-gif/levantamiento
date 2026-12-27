@@ -42,6 +42,8 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var index = 0
     private var lastSent: TimeInterval = 0
     private var lastPreview: TimeInterval = 0
+    private var pairs = 0, withIntrinsics = 0
+    private var sizes = ""
 
     // MARK: Cámara
 
@@ -56,6 +58,26 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         queue.async {
             self.capturing = false
             self.session.stopRunning()
+        }
+    }
+
+    /// Para «Probar todo»: enciende la cámara unos segundos y dice qué llegó de verdad.
+    func selfTest(_ c: HandCamera) async -> (ok: Bool, text: String) {
+        let error: String? = await withCheckedContinuation { done in
+            queue.async {
+                let e = self.setUp(c)
+                if e == nil { self.session.startRunning() }
+                done.resume(returning: e)
+            }
+        }
+        if let error { return (false, error) }
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        return await withCheckedContinuation { done in
+            queue.async {
+                self.session.stopRunning()
+                let ok = self.pairs > 8 && self.withIntrinsics > 0
+                done.resume(returning: (ok, "\(self.pairs) tomas en 3 s, \(self.withIntrinsics) con calibración, \(self.sizes)"))
+            }
         }
     }
 
@@ -77,6 +99,7 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private func configure(_ c: HandCamera) {
         queue.async {
             let error = self.setUp(c)
+            if let error { Diag.log("!! Pieza en la mano, cámara \(c.rawValue): \(error)") }
             DispatchQueue.main.async { self.problem = error }
             if error == nil && !self.session.isRunning { self.session.startRunning() }
         }
@@ -182,6 +205,7 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             self.lastSent = 0
             self.capturing = true
         }
+        Diag.log("Pieza en la mano: empieza (cámara \(camera.rawValue))")
         applyTorch()
         lockLook(true)
     }
@@ -190,6 +214,7 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard sending else { return }
         sending = false
         finished = true
+        Diag.log("Pieza en la mano: termina con \(sent) tomas enviadas")
         queue.async {
             self.capturing = false
             // detrás de los cuadros que ya iban saliendo
@@ -214,6 +239,11 @@ final class HandCapture: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         guard send || show else { return }
 
         let depth = d.depthData.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
+        pairs += 1
+        if Self.intrinsics(depth: d.depthData, sample: v.sampleBuffer, width: CVPixelBufferGetWidth(pixels),
+                           height: CVPixelBufferGetHeight(pixels)) != nil { withIntrinsics += 1 }
+        sizes = "imagen \(CVPixelBufferGetWidth(pixels))×\(CVPixelBufferGetHeight(pixels)), profundidad "
+            + "\(CVPixelBufferGetWidth(depth.depthDataMap))×\(CVPixelBufferGetHeight(depth.depthDataMap))"
         guard let near = Self.nearDepth(depth.depthDataMap) else { return }
         let w = CVPixelBufferGetWidth(pixels), h = CVPixelBufferGetHeight(pixels)
         let image = CIImage(cvPixelBuffer: pixels)

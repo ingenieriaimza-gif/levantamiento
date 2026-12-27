@@ -21,7 +21,9 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         }
     }
 
-    @Published private(set) var state: State = .off
+    @Published private(set) var state: State = .off {
+        willSet { if newValue != state { Diag.log("PC: \(newValue.text)") } }
+    }
     @Published private(set) var pcFrames = 0
     @Published private(set) var pcMessage = ""
     @Published private(set) var pcProcessing = false
@@ -33,6 +35,7 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     @Published private(set) var pcDiskFull = false
     /// El programa de la PC sabe armar «pieza en la mano».
     @Published private(set) var pcSupportsHand = false
+    private var reportSent = false
     @Published private(set) var pcStage = ""
     @Published private(set) var pcRemaining: Int?
     /// Versión de la app del iPhone guardada en la PC (0 si no hay).
@@ -98,6 +101,7 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     }
 
     private func disconnect(state newState: State) {
+        DispatchQueue.main.async { self.reportSent = false }
         retryWork?.cancel()
         cancelProbes()
         browser?.cancel(); browser = nil
@@ -282,7 +286,13 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             let freeHours = (u.header["libre_horas"] as? NSNumber)?.doubleValue
             let diskFull = (u.header["disco_lleno"] as? NSNumber)?.boolValue ?? false
             let hand = (u.header["mano"] as? NSNumber)?.boolValue ?? false
+            let takesReports = (u.header["diag"] as? NSNumber)?.boolValue ?? false
             DispatchQueue.main.async {
+                // una vez por conexión, la PC se queda con el reporte (así Claude puede leerlo allí)
+                if takesReports && !self.reportSent {
+                    self.reportSent = true
+                    self.sendReport()
+                }
                 self.pcSupportsHand = hand
                 self.pcFreeGB = freeGB
                 self.pcFreeHours = freeHours
@@ -536,6 +546,12 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                                    "sistema": ProcessInfo.processInfo.operatingSystemVersionString]
         info.merge(extra) { _, new in new }
         if let d = FrameCodec.pack(kind: 2, header: info) { send(d, important: true) }
+    }
+
+    /// Deja el reporte de la app en la PC (solo si el programa de la PC sabe recibirlo).
+    func sendReport() {
+        guard let d = FrameCodec.pack(kind: 8, header: [:], payload: [Data(Diag.shared.text().utf8)]) else { return }
+        send(d, important: true)
     }
 
     /// Tirar lo que se iba mandando (se salió sin terminar).
