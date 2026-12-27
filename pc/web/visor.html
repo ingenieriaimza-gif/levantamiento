@@ -111,6 +111,14 @@
   .mlabel { position: absolute; transform: translate(-50%, -120%); background: rgba(14,17,21,.88); border: 1px solid var(--accent);
             color: var(--fg); font: 600 12px var(--mono); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
   .mlabel.iphone { border-color: #5ab0ff; }
+  #guia { left: 50%; top: 140px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); padding: 14px 18px;
+          display: flex; gap: 16px; align-items: center; z-index: 4; }
+  #guia[hidden] { display: none; }
+  #guia-flecha { font-size: 54px; line-height: 1; width: 64px; text-align: center; color: var(--accent); }
+  #guia-pct { font: 700 30px var(--mono); }
+  #guia-txt { font-size: 19px; font-weight: 600; }
+  #guia .bar { height: 8px; background: #2a313b; border-radius: 4px; overflow: hidden; margin: 6px 0; }
+  #guia .bar i { display: block; height: 100%; background: #3ddc84; }
   #viewing { top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
   button.btn.on { border-color: var(--accent); color: var(--accent); }
   #hint { top: 16px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100% - 32px)); padding: 8px 14px; color: var(--accent); text-align: center; z-index: 5; }
@@ -131,6 +139,14 @@
 </header>
 
 <section id="tab-visor">
+  <div id="guia" class="panel" hidden>
+    <div id="guia-flecha"></div>
+    <div style="flex:1">
+      <div><span id="guia-pct">0 %</span> <span class="muted">de los lados vistos · puntos rojos = falta</span></div>
+      <div class="bar"><i id="guia-barra"></i></div>
+      <div id="guia-txt" aria-live="polite"></div>
+    </div>
+  </div>
   <div id="progress" class="panel" hidden></div>
   <div id="stats" class="panel">
     <div class="stat"><b id="frames">0</b><span>cuadros</span></div>
@@ -445,7 +461,33 @@ function onMesh(h, buf, off) {
 }
 
 let lastMsg = '';
+// «pieza en la mano»: qué lados faltan (esferas alrededor de la pieza) y hacia dónde girarla
+const lados = new THREE.Group(); scene.add(lados);
+const bolita = new THREE.SphereGeometry(1, 12, 8);
+const colorLado = [new THREE.MeshBasicMaterial({ color: 0xff5252 }), new THREE.MeshBasicMaterial({ color: 0x3ddc84 }),
+                   new THREE.MeshBasicMaterial({ color: 0xffd54f })];
+function onGuia(g) {
+  const ver = !!g && viewing === 'vivo';
+  $('guia').hidden = !ver; lados.visible = ver;
+  if (!ver) return;
+  $('guia-pct').textContent = `${g.porciento} %`;
+  $('guia-barra').style.width = `${g.porciento}%`;
+  $('guia-txt').textContent = g.texto;
+  const d = g.derecha, a = g.arriba;
+  $('guia-flecha').textContent = g.porciento >= 100 ? '✓' : g.texto.includes("media vuelta") ? "⟳" : Math.hypot(d, a) < 0.45 ? "●"
+    : Math.abs(d) >= Math.abs(a) ? (d > 0 ? '→' : '←') : (a > 0 ? '↑' : '↓');
+  lados.clear();
+  const c = [0, 1, 2].map((k) => g.puntos.reduce((t, p) => t + p[k], 0) / g.puntos.length);
+  g.puntos.forEach((p, i) => {
+    const pide = i === g.meta;
+    const m = new THREE.Mesh(bolita, colorLado[pide ? 2 : p[3]]);
+    m.position.set(p[0], p[1], p[2]);
+    m.scale.setScalar(Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) * (pide ? 0.045 : p[3] ? 0.012 : 0.022));
+    lados.add(m);
+  });
+}
 function onStatus(s) {
+  onGuia(s.guia || null);
   $('frames').textContent = s.cuadros.toLocaleString('es-MX');
   $('kf').textContent = s.clave.toLocaleString('es-MX');
   if (s.mensaje && s.mensaje !== lastMsg) { log(s.mensaje); lastMsg = s.mensaje; }

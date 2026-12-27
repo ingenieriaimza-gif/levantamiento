@@ -101,6 +101,7 @@ class Session:
             from objeto_mano import Seguidor
             self.seguidor = Seguidor()
             self.seguidor.vivo = True
+            self.camara = info.get("camara", "front")
             live_voxel, dmax, refiner = 0.002, 1.0, None
             info = dict(info, modo="mano", depthUnits="0.1mm")
         # la toma más nueva que falta por acomodar, y si ya hay un cálculo en marcha
@@ -201,10 +202,14 @@ class Session:
             return
         try:
             self._integrar_mano(*toma)
+            self.guia = self.guia_mano()
         except Exception as e:      # noqa: BLE001 — la vista en vivo es un extra
             self.fallos_vivo += 1
             if self.fallos_vivo <= 3:
                 print(f"Vista en vivo de la pieza: {str(e).splitlines()[0][:150]}", flush=True)
+
+    def guia_mano(self):
+        return self.seguidor.guia(self.camara or "front") if self.seguidor is not None else None
 
     def aviso_mano(self):
         """Lo que conviene decirle a la persona mientras mueve la pieza."""
@@ -212,8 +217,10 @@ class Session:
         from objeto_mano import AVISO_MARCAS
         if sg.pocas_marcas():
             return AVISO_MARCAS
-        return f"Pieza: {sg.encajadas} tomas armadas" + (
-            f" · {sg.perdidas} no encajaron (muévela más despacio)" if sg.perdidas > 3 else "")
+        g = getattr(self, "guia", None)
+        if g:
+            return f"{g['porciento']} % de los lados · {g['texto']}"
+        return f"Pieza: {sg.encajadas} tomas armadas"
 
     def _integrate(self, h, jpeg, depth, conf, dw, dh):
         d = np.frombuffer(depth, dtype="<u2").reshape(dh, dw).copy()
@@ -411,9 +418,11 @@ class Server:
                             refiner = await self.live_refiner()
                             self.session = Session(self.root, name,
                                                    {"device": h.get("dispositivo", "iPhone"),
-                                                    "system": h.get("sistema", "")}, refiner=refiner,
+                                                    "system": h.get("sistema", ""),
+                                                    "camara": h.get("camara", "")}, refiner=refiner,
                                                    mano=h.get("modo") == "mano")
                             self.status.update(cuadros=0, clave=0)
+                            self.status.pop("guia", None)
                             self._n_cuadros, self._bytes_cuadros, self._t_primero = 0, 0, None
                             self.revisar_disco(forzar=True)
                             if getattr(self, "zones", None) and self.session.seguidor is None:      # piezas marcadas antes de empezar a grabar
@@ -446,11 +455,9 @@ class Server:
                         if sesion.seguidor is not None and not sesion.siguiendo:
                             sesion.siguiendo = True
                             tarea = loop.run_in_executor(self.pool, sesion.seguir_pendiente)
-                            tarea.add_done_callback(lambda _t, s=sesion: setattr(s, "siguiendo", False))
+                            tarea.add_done_callback(lambda _t, s=sesion: self.tras_seguir(s))
                         self.status["cuadros"] = self.session.frames
                         self.status["clave"] = self.session.keyframes
-                        if self.session.seguidor is not None and self.session.frames % 8 == 0:
-                            await self.send_status(self.session.aviso_mano())
                     elif kind == MSG_PHOTO and self.session is not None:
                         if not self.disco_lleno:
                             nj = int(h["nj"])
@@ -495,10 +502,12 @@ class Server:
                         except OSError:
                             pass
                         self.status.update(cuadros=0, clave=0)
+                        self.status.pop("guia", None)
                         await self.send_status("Escaneo descartado desde el iPhone")
                     elif kind == MSG_END and self.session is not None:
                         sess = self.session
                         self.session = None
+                        self.status.pop("guia", None)
                         await loop.run_in_executor(self.pool, sess.close)
                         await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Procesando en alta calidad…")
                         self.lanzar(self.final_processing(sess.dir))
@@ -509,6 +518,18 @@ class Server:
                 self.phone = None
             await self.send_status("iPhone desconectado (lo recibido está guardado)")
         return ws
+
+    def tras_seguir(self, sesion):
+        """Al acomodar una toma: manda a la PC y al iPhone qué falta y hacia dónde girar (máx. 1 vez por segundo)."""
+        sesion.siguiendo = False
+        if sesion is not self.session or time.time() - getattr(self, "_t_guia", 0) < 1.0:
+            return
+        self._t_guia = time.time()
+        self.status["guia"] = getattr(sesion, "guia", None)
+        texto = sesion.aviso_mano()
+        # solo se vuelve a escribir en el registro cuando cambia la indicación
+        nuevo = texto if texto != self.status.get("mensaje") else None
+        asyncio.ensure_future(self.send_status(nuevo))
 
     async def live_refiner(self):
         """Carga la IA para la vista en vivo si está instalada y activada (se carga una sola vez)."""
