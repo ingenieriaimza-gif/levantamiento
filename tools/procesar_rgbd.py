@@ -1039,7 +1039,7 @@ def main():
                 tex_mesh = continua
             else:
                 avance("fotos", 0.01, "Limpiando orillas y tapando huecos")
-                tex_mesh = limpiar_orillas(tex_mesh, log=log)
+                tex_mesh = limpiar_orillas(tex_mesh, int(os.environ.get("LEVANTA_ORILLAS", "2")), log=log)
                 tex_mesh = tapar_huecos(tex_mesh, log=log)
                 tex_mesh = taubin_paralelo(tex_mesh, 10, log=log)
             del continua

@@ -177,7 +177,27 @@ def por_rasgos(P, des, banco_P, banco_des, rng, tol=0.004):
     return T, int(dentro.sum())
 
 
-def cintas(bgr, depth_m, mask, K):
+def _tapar(depth_m, mask, mancha, origen, escala, K, coef):
+    """Bajo una cinta negra la cámara casi no mide y quedaba un hueco: se completa con el plano de la pieza que la
+    rodea. Solo si ahí sí se midió algo a esa altura: un agujero de verdad (se ve el fondo) no se tapa."""
+    dh, dw = depth_m.shape
+    fx, fy, cx, cy = K
+    vv, uu = np.nonzero(cv2.dilate(mancha.astype(np.uint8), np.ones((5, 5), np.uint8)))
+    u = np.clip(np.rint((uu + origen[0] + 0.5) * escala[0] - 0.5).astype(int), 0, dw - 1)
+    v = np.clip(np.rint((vv + origen[1] + 0.5) * escala[1] - 0.5).astype(int), 0, dh - 1)
+    u, v = np.unique(np.stack([u, v]), axis=1)
+    inv = coef[0] * (u - cx) / fx + coef[1] * (v - cy) / fy + coef[2]
+    plano = 1.0 / np.maximum(inv, 1e-3)
+    z = depth_m[v, u]
+    medido = z > 0
+    if medido.mean() < 0.15 or abs(np.median(z[medido] - plano[medido])) > 0.006:
+        return
+    falta = ~medido
+    depth_m[v[falta], u[falta]] = plano[falta]
+    mask[v[falta], u[falta]] = True
+
+
+def cintas(bgr, depth_m, mask, K, rellenar=False):
     """Centro 3D (cámara OpenCV) de cada cintita o punto oscuro pegado en la pieza clara."""
     dh, dw = depth_m.shape
     gris = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
@@ -235,6 +255,8 @@ def cintas(bgr, depth_m, mask, K):
         inv = float(rayo @ coef)
         if 1.0 < inv < 10.0:
             salida.append(rayo / inv)
+            if rellenar:
+                _tapar(depth_m, mask, (etiquetas[y0:y1, x0:x1] == i), (x0, y0), (sx, sy), K, coef)
     return np.array(salida).reshape(-1, 3)
 
 
@@ -309,39 +331,61 @@ LADOS = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1
 LADOS /= np.linalg.norm(LADOS, axis=1, keepdims=True)
 
 
-def guia_giro(vistas, centro, T, meta=None, camara="front"):
-    """Qué lados de la pieza ya vio la cámara y hacia dónde girarla para ver el que sigue.
+def guia_giro(vistas, centro, T, meta=None, camara="front", saltados=()):
+    """Qué lados de la pieza ya vio la cámara y qué giro copiar para ver el que sigue.
 
     vistas: matrices cámara->pieza de las tomas que encajaron; T: la actual; meta: el lado que ya se estaba pidiendo.
-    Supone el iPhone parado (vertical): la imagen del sensor viene acostada (arriba = -x de la cámara)."""
+    Supone el iPhone parado (vertical): la imagen del sensor viene acostada (arriba = -x de la cámara).
+    Para la pantalla de la PC: «vista» lleva la pieza (ejes del visor en vivo) a como se ve hoy, «giro» es lo que
+    falta girarla y, con la cámara frontal, todo se enseña en espejo."""
     d = np.array([V[:3, 3] - centro for V in vistas])          # hacia la cámara, visto desde la pieza
     d /= np.linalg.norm(d, axis=1, keepdims=True)
     visto = (LADOS @ d.T).max(1) > np.cos(np.radians(40))
-    g = {"visto": visto, "porciento": int(round(100.0 * visto.mean())), "meta": None,
-         "derecha": 0.0, "arriba": 0.0}
+    espejo = camara != "back"
+    R = T[:3, :3]
+    A = np.array([[0.0, 1.0 if espejo else -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])   # cámara -> pantalla
+    S = np.diag([-1.0 if espejo else 1.0, 1.0, 1.0])
+    M = (PRIMERA @ CV)[:3, :3]                                  # pieza -> ejes del visor en vivo
+    g = {"porciento": int(100 * visto.sum() // len(visto)), "meta": None, "espejo": espejo, "listo": False,
+         "vista": (S @ A @ R.T @ M.T).round(5).tolist(), "giro": np.eye(3).tolist(), "lado": None}
     if visto.all():
-        g["texto"] = "Ya se vieron todos los lados: puedes terminar."
+        g.update(titulo="¡Listo!", texto="Ya se vieron todos los lados: puedes terminar.", listo=True)
         return g
     ahora = T[:3, 3] - centro
     ahora /= np.linalg.norm(ahora)
     if meta is None or visto[meta]:                             # se sigue pidiendo el mismo hasta que se vea
-        meta = int(np.argmax(np.where(visto, -2.0, LADOS @ ahora)))
-    v = T[:3, :3].T @ LADOS[meta]                               # dónde está hoy ese lado, en la cámara
+        libres = ~visto
+        libres[[i for i in saltados if not visto[i]]] = False
+        if not libres.any():
+            libres = ~visto
+        meta = int(np.argmax(np.where(libres, LADOS @ ahora, -2.0)))
+    v = R.T @ LADOS[meta]                                       # dónde está hoy ese lado, en la cámara
+    n = np.array([0.0, 0.0, -1.0])                              # hacia el teléfono
+    eje = np.cross(v, n)
+    seno, coseno = float(np.linalg.norm(eje)), float(v @ n)
+    eje = eje / seno if seno > 1e-6 else np.array([-1.0, 0.0, 0.0])      # justo atrás: girar sobre la vertical
+    K = np.array([[0, -eje[2], eje[1]], [eje[2], 0, -eje[0]], [-eje[1], eje[0], 0]])
+    ang = np.arctan2(seno, coseno)
+    Q = np.eye(3) + np.sin(ang) * K + (1 - np.cos(ang)) * (K @ K)
+    g["giro"] = (S @ A @ Q @ A.T @ S).round(5).tolist()
+    g["lado"] = (M @ LADOS[meta]).round(4).tolist()
     arriba = float(-v[0])
-    derecha = float(v[1] if camara != "back" else -v[1])        # la derecha de la persona
-    hacia = float(-v[2])                                        # 1 = ya da de frente al teléfono
-    if hacia > 0.8:
-        texto = "Así: sostenla un momento."
-    elif hacia < -0.6:
-        texto = ("Dale media vuelta poco a poco: falta la cara que ahora te ve a ti." if camara != "back"
+    derecha = float(v[1] if espejo else -v[1])                  # la derecha de la persona
+    if coseno > 0.8:
+        titulo, texto = "Así, quieta", "Así: sostenla un momento."
+    elif coseno < -0.6:
+        titulo = "Dale media vuelta"
+        texto = ("Dale media vuelta poco a poco: falta la cara que ahora te ve a ti." if espejo
                  else "Dale media vuelta poco a poco: falta la cara contraria al teléfono.")
     elif abs(derecha) >= abs(arriba):
-        texto = f"Gírala para que el teléfono vea su lado {'derecho' if derecha > 0 else 'izquierdo'}."
+        lado = "derecho" if derecha > 0 else "izquierdo"
+        titulo, texto = f"Muéstrame su lado {lado}", f"Gírala para que el teléfono vea su lado {lado}."
     else:
-        texto = f"Inclínala para que el teléfono vea la parte de {'arriba' if arriba > 0 else 'abajo'}."
+        lado = "arriba" if arriba > 0 else "abajo"
+        titulo, texto = f"Muéstrame {lado}", f"Inclínala para que el teléfono vea la parte de {lado}."
     if g["porciento"] >= 85:
         texto = "Ya casi está (puedes terminar). " + texto
-    g.update(meta=meta, texto=texto, derecha=derecha, arriba=arriba)
+    g.update(meta=meta, titulo=titulo, texto=texto)
     return g
 
 
@@ -362,6 +406,7 @@ class Seguidor:
         self.veces = np.zeros(0)            # en cuántas tomas se ha visto
         self.vistas = []
         self.meta, self.seguidas_perdidas = None, 0
+        self.meta_desde, self.saltados = 0, []
         self.encajadas = self.con_rasgos = self.buscadas = self.perdidas = 0
 
     def preparar(self, fr, bgr, depth_m):
@@ -375,22 +420,28 @@ class Seguidor:
         sx, sy = dw / float(fr["w"]), dh / float(fr["h"])
         K = (fr["fx"] * sx, fr["fy"] * sy, (fr["cx"] + 0.5) * sx - 0.5, (fr["cy"] + 0.5) * sy - 0.5)
         P, des = rasgos(bgr, depth_m, m, K, self.sift)
-        return nube_de(depth_m, m, chica, K, self.voxel), (P, des, cintas(bgr, depth_m, m, K)), m, piel
+        puntos = cintas(bgr, depth_m, m, K, rellenar=True)      # completa depth_m y m: va antes de la nube
+        return nube_de(depth_m, m, chica, K, self.voxel), (P, des, puntos), m, piel
 
     def guia(self, camara="front"):
         """Avance por lados y qué hacer ahora; None antes de la primera toma."""
         if not self.vistas:
             return None
         caja = self.modelo.get_axis_aligned_bounding_box()
-        g = guia_giro([T for _, T in self.vistas], caja.get_center(), self.ultima, self.meta, camara)
-        self.meta = g["meta"]
-        if self.seguidas_perdidas >= 3:
-            g.update(texto="Me perdí: regresa despacio a como estaba hace un momento.", derecha=0.0, arriba=0.0)
-        # puntos alrededor de la pieza, en el mundo de la vista en vivo, para dibujar lo que falta
+        # un lado que no se logra en mucho rato (lo tapan los dedos): se pide otro y se regresa después
+        if self.meta is not None and self.encajadas - self.meta_desde > 60:
+            self.saltados = (self.saltados + [self.meta])[-6:]
+            self.meta = None
+        g = guia_giro([T for _, T in self.vistas], caja.get_center(), self.ultima, self.meta, camara, self.saltados)
+        if g["meta"] != self.meta:
+            self.meta, self.meta_desde = g["meta"], self.encajadas
+        g["perdida"] = self.seguidas_perdidas >= 3
+        if g["perdida"]:
+            g.update(titulo="Regresa despacio", texto="Me perdí: regresa despacio a como estaba hace un momento.",
+                     listo=False)
         M = PRIMERA @ CV
-        centro, r = caja.get_center(), 0.62 * np.linalg.norm(caja.get_extent())
-        mundo = (centro + r * LADOS) @ M[:3, :3].T + M[:3, 3]
-        g["puntos"] = [[round(float(c), 4) for c in p] + [int(v)] for p, v in zip(mundo, g.pop("visto"))]
+        g["centro"] = (M[:3, :3] @ caja.get_center() + M[:3, 3]).round(4).tolist()
+        g["radio"] = round(float(np.linalg.norm(caja.get_extent())) / 2, 4)
         return g
 
     def agregar(self, pc, detalle):
@@ -613,6 +664,8 @@ def main():
         if k in resto:
             i = resto.index(k)
             del resto[i:i + 2]
+    # las orillas de la pieza ya vienen recortadas toma por toma: quitar más abría huecos enormes
+    os.environ["LEVANTA_ORILLAS"] = os.environ.get("LEVANTA_ORILLAS", "0")
     sys.argv = ["procesar_rgbd.py", sal, "--voxel", "0.002", "--lecturas", "3", "--sin-alinear"] + resto
     import procesar_rgbd
     return procesar_rgbd.main()

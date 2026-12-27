@@ -423,13 +423,18 @@ class Server:
                                                    mano=h.get("modo") == "mano")
                             self.status.update(cuadros=0, clave=0)
                             self.status.pop("guia", None)
+                            self.status.pop("escaneando", None)
                             self._n_cuadros, self._bytes_cuadros, self._t_primero = 0, 0, None
                             self.revisar_disco(forzar=True)
                             if getattr(self, "zones", None) and self.session.seguidor is None:      # piezas marcadas antes de empezar a grabar
                                 with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
                                     json.dump({"zonas": self.zones, "solo": getattr(self, "solo", False)}, f)
+                            self.last_mesh = None
+                            self.status["inicio"] = int(time.time() * 1000)     # la PC cambia sola a «en vivo»
+                            self.status["escaneando"] = True
                             await self.send_status(f"Escaneo iniciado: {name}")
                         else:
+                            self.status["inicio"] = int(time.time() * 1000)
                             await self.send_status("Escaneo reanudado")
                     elif kind == MSG_FRAME and self.session is not None:
                         nj, nd, nc = int(h["nj"]), int(h["nd"]), int(h["nc"])
@@ -503,11 +508,13 @@ class Server:
                             pass
                         self.status.update(cuadros=0, clave=0)
                         self.status.pop("guia", None)
+                        self.status.pop("escaneando", None)
                         await self.send_status("Escaneo descartado desde el iPhone")
                     elif kind == MSG_END and self.session is not None:
                         sess = self.session
                         self.session = None
                         self.status.pop("guia", None)
+                        self.status.pop("escaneando", None)
                         await loop.run_in_executor(self.pool, sess.close)
                         await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Procesando en alta calidad…")
                         self.lanzar(self.final_processing(sess.dir))
@@ -520,9 +527,9 @@ class Server:
         return ws
 
     def tras_seguir(self, sesion):
-        """Al acomodar una toma: manda a la PC y al iPhone qué falta y hacia dónde girar (máx. 1 vez por segundo)."""
+        """Al acomodar una toma: manda a la PC y al iPhone qué falta y hacia dónde girar (máx. 4 veces por segundo)."""
         sesion.siguiendo = False
-        if sesion is not self.session or time.time() - getattr(self, "_t_guia", 0) < 1.0:
+        if sesion is not self.session or time.time() - getattr(self, "_t_guia", 0) < 0.25:
             return
         self._t_guia = time.time()
         self.status["guia"] = getattr(sesion, "guia", None)

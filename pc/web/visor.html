@@ -111,14 +111,29 @@
   .mlabel { position: absolute; transform: translate(-50%, -120%); background: rgba(14,17,21,.88); border: 1px solid var(--accent);
             color: var(--fg); font: 600 12px var(--mono); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
   .mlabel.iphone { border-color: #5ab0ff; }
-  #guia { left: 50%; top: 140px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); padding: 14px 18px;
-          display: flex; gap: 16px; align-items: center; z-index: 4; }
+  #guia { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column;
+          align-items: center; background: radial-gradient(120% 90% at 50% 35%, #1c2230 0%, #07090d 70%); color: #f5f5f7;
+          font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+          animation: aparece .35s ease-out; }
   #guia[hidden] { display: none; }
-  #guia-flecha { font-size: 54px; line-height: 1; width: 64px; text-align: center; color: var(--accent); }
-  #guia-pct { font: 700 30px var(--mono); }
-  #guia-txt { font-size: 19px; font-weight: 600; }
-  #guia .bar { height: 8px; background: #2a313b; border-radius: 4px; overflow: hidden; margin: 6px 0; }
-  #guia .bar i { display: block; height: 100%; background: #3ddc84; }
+  @keyframes aparece { from { opacity: 0; transform: scale(.985); } }
+  #guia-3d { flex: 1; width: 100%; min-height: 0; position: relative; }
+  #guia-3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #guia-pie { text-align: center; padding: 0 24px 40px; }
+  #guia-titulo { font-size: clamp(30px, 5vw, 56px); font-weight: 700; letter-spacing: -.02em; transition: color .3s; }
+  #guia-sub { font-size: 18px; color: #a1a1a6; margin-top: 8px; }
+  #guia-anillo { position: absolute; top: 24px; right: 28px; width: 112px; height: 112px; }
+  #guia-anillo circle { fill: none; stroke-width: 9; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+  #guia-anillo .fondo { stroke: rgba(255,255,255,.1); }
+  #guia-arco { stroke: #30d158; stroke-dasharray: 301.6; stroke-dashoffset: 301.6; transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
+  #guia-anillo text { fill: #f5f5f7; font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #guia-cerrar { position: absolute; top: 24px; left: 28px; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+          background: rgba(255,255,255,.1); color: #f5f5f7; font: 600 14px inherit; backdrop-filter: blur(20px); }
+  #guia.bien #guia-titulo { color: #30d158; }
+  #guia.mal #guia-titulo { color: #ff9f0a; }
+  #live-btn::before { content: "●"; margin-right: 6px; color: #8a93a0; }
+  #live-btn.grabando::before { color: #ff453a; animation: late 1.2s infinite; }
+  @keyframes late { 50% { opacity: .25; } }
   #viewing { top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
   button.btn.on { border-color: var(--accent); color: var(--accent); }
   #hint { top: 16px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100% - 32px)); padding: 8px 14px; color: var(--accent); text-align: center; z-index: 5; }
@@ -139,13 +154,14 @@
 </header>
 
 <section id="tab-visor">
-  <div id="guia" class="panel" hidden>
-    <div id="guia-flecha"></div>
-    <div style="flex:1">
-      <div><span id="guia-pct">0 %</span> <span class="muted">de los lados vistos · puntos rojos = falta</span></div>
-      <div class="bar"><i id="guia-barra"></i></div>
-      <div id="guia-txt" aria-live="polite"></div>
-    </div>
+  <div id="guia" hidden>
+    <div id="guia-3d"></div>
+    <div id="guia-pie"><div id="guia-titulo" aria-live="polite"></div><div id="guia-sub"></div></div>
+    <svg id="guia-anillo" viewBox="0 0 112 112" role="img" aria-label="Lados vistos">
+      <circle class="fondo" cx="56" cy="56" r="48"/><circle id="guia-arco" cx="56" cy="56" r="48"/>
+      <text x="56" y="65" text-anchor="middle" id="guia-pct">0%</text>
+    </svg>
+    <button id="guia-cerrar" type="button">Ver modelo</button>
   </div>
   <div id="progress" class="panel" hidden></div>
   <div id="stats" class="panel">
@@ -154,6 +170,8 @@
     <div class="stat"><b id="tris">0</b><span>triángulos en vivo</span></div>
   </div>
   <div id="viewbtns" class="panel">
+    <button class="btn" id="live-btn" type="button">En vivo</button>
+    <button class="btn" id="guia-btn" type="button" hidden>Guía</button>
     <button class="btn primary" id="review-btn" type="button">Revisar 3D</button>
     <button class="btn" id="measure-btn" type="button" hidden>Medir</button>
     <button class="btn" id="fit" type="button">Encuadrar</button>
@@ -461,33 +479,102 @@ function onMesh(h, buf, off) {
 }
 
 let lastMsg = '';
-// «pieza en la mano»: qué lados faltan (esferas alrededor de la pieza) y hacia dónde girarla
-const lados = new THREE.Group(); scene.add(lados);
-const bolita = new THREE.SphereGeometry(1, 12, 8);
-const colorLado = [new THREE.MeshBasicMaterial({ color: 0xff5252 }), new THREE.MeshBasicMaterial({ color: 0x3ddc84 }),
-                   new THREE.MeshBasicMaterial({ color: 0xffd54f })];
-function onGuia(g) {
-  const ver = !!g && viewing === 'vivo';
-  $('guia').hidden = !ver; lados.visible = ver;
-  if (!ver) return;
-  $('guia-pct').textContent = `${g.porciento} %`;
-  $('guia-barra').style.width = `${g.porciento}%`;
-  $('guia-txt').textContent = g.texto;
-  const d = g.derecha, a = g.arriba;
-  $('guia-flecha').textContent = g.porciento >= 100 ? '✓' : g.texto.includes("media vuelta") ? "⟳" : Math.hypot(d, a) < 0.45 ? "●"
-    : Math.abs(d) >= Math.abs(a) ? (d > 0 ? '→' : '←') : (a > 0 ? '↑' : '↓');
-  lados.clear();
-  const c = [0, 1, 2].map((k) => g.puntos.reduce((t, p) => t + p[k], 0) / g.puntos.length);
-  g.puntos.forEach((p, i) => {
-    const pide = i === g.meta;
-    const m = new THREE.Mesh(bolita, colorLado[pide ? 2 : p[3]]);
-    m.position.set(p[0], p[1], p[2]);
-    m.scale.setScalar(Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) * (pide ? 0.045 : p[3] ? 0.012 : 0.022));
-    lados.add(m);
-  });
+// «pieza en la mano»: la pieza en grande, como la ve el teléfono (en espejo con la frontal), y una silueta que
+// hace el giro que hay que copiar
+const guia = (() => {
+  const caja = $('guia-3d'), r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(devicePixelRatio); caja.appendChild(r.domElement);
+  const escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
+  escena.add(new THREE.HemisphereLight(0xffffff, 0x223044, 2.2));
+  const luz = new THREE.DirectionalLight(0xffffff, 1.1); luz.position.set(1, 1, 2); escena.add(luz);
+  const pieza = () => {                       // espejo > giro > (pieza centrada)
+    const espejo = new THREE.Group(), giro = new THREE.Group(); espejo.add(giro); escena.add(espejo);
+    return { espejo, giro };
+  };
+  const real = pieza(), fantasma = pieza();
+  const solida = new THREE.Mesh(new THREE.BufferGeometry(),
+    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const silueta = new THREE.Mesh(solida.geometry,
+    new THREE.MeshBasicMaterial({ color: 0x0a84ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  const punto = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xff9f0a, transparent: true, depthTest: false }));
+  real.giro.add(solida); fantasma.giro.add(silueta, punto);
+  const meta = new THREE.Quaternion(), ahora = new THREE.Quaternion(), delta = new THREE.Quaternion(), cero = new THREE.Quaternion();
+  const m4 = new THREE.Matrix4(), cuat = (m, q) => q.setFromRotationMatrix(m4.set(
+    m[0][0], m[0][1], m[0][2], 0, m[1][0], m[1][1], m[1][2], 0, m[2][0], m[2][1], m[2][2], 0, 0, 0, 0, 1));
+  let g = null, oculta = false, primera = true;
+  function pintar(t) {
+    requestAnimationFrame(pintar);
+    if ($('guia').hidden || !g || !mesh) return;
+    const w = caja.clientWidth, h = caja.clientHeight;
+    if (r.domElement.width !== Math.round(w * devicePixelRatio) || r.domElement.height !== Math.round(h * devicePixelRatio)) {
+      r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    }
+    ahora.slerp(meta, 0.14);                                   // suave entre una toma y otra
+    solida.geometry = silueta.geometry = mesh.geometry;
+    const c = g.centro;
+    solida.position.set(-c[0], -c[1], -c[2]); silueta.position.copy(solida.position);
+    real.giro.quaternion.copy(ahora);
+    real.espejo.scale.set(g.espejo ? -1 : 1, 1, 1); fantasma.espejo.scale.copy(real.espejo.scale);
+    // la silueta sale de la pieza, hace el giro pedido, se queda un instante y se desvanece; se repite
+    const f = (t % 2600) / 2600, avanza = Math.min(1, f / 0.65), suave = avanza * avanza * (3 - 2 * avanza);
+    const mostrar = g.lado && !g.perdida && delta.angleTo(cero) > 0.62;
+    fantasma.espejo.visible = !!mostrar;
+    if (mostrar) {
+      fantasma.giro.quaternion.copy(cero).slerp(delta, suave).multiply(ahora);
+      silueta.material.opacity = 0.34 * Math.min(1, f / 0.12) * (f > 0.82 ? (1 - f) / 0.18 : 1);
+      punto.position.set(g.lado[0], g.lado[1], g.lado[2]).multiplyScalar(g.radio * 0.8);
+      punto.scale.setScalar(g.radio * (0.055 + 0.012 * Math.sin(t / 160)));
+      punto.material.opacity = Math.min(1, silueta.material.opacity * 3);
+    }
+    const dist = g.radio / Math.sin(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.92 / Math.min(1, cam.aspect);
+    cam.position.set(0, 0, dist); cam.lookAt(0, 0, 0);
+    r.render(escena, cam);
+  }
+  requestAnimationFrame(pintar);
+  return {
+    datos(nuevo) {
+      g = nuevo;
+      $('guia-btn').hidden = !g;
+      $('guia').hidden = !(g && !oculta && viewing === 'vivo' && mesh);
+      if (!g) { primera = true; return; }
+      cuat(g.vista, meta); cuat(g.giro, delta);
+      if (primera) { ahora.copy(meta); primera = false; }
+      $('guia-titulo').textContent = g.titulo;
+      $('guia-sub').textContent = g.listo ? 'En el iPhone toca el botón para terminar.'
+        : g.perdida ? 'Hasta volver a ver las cintas de hace un momento'
+        : g.porciento >= 85 ? 'Ya casi está: puedes terminar cuando quieras' : 'Copia el movimiento de la silueta azul';
+      $('guia-pct').textContent = `${g.porciento}%`;
+      $('guia-arco').style.strokeDashoffset = 301.6 * (1 - g.porciento / 100);
+      $('guia').classList.toggle('bien', !g.perdida && (g.listo || g.titulo.startsWith('Así')));
+      $('guia').classList.toggle('mal', !!g.perdida);
+    },
+    ocultar(v) { oculta = v; this.datos(g); },
+  };
+})();
+$('guia-cerrar').onclick = () => guia.ocultar(true);
+$('guia-btn').onclick = () => { if (viewing !== 'vivo') $('back-live').onclick(); guia.ocultar(false); };
+
+// cada escaneo nuevo del iPhone (o el botón «En vivo») quita lo que se esté revisando y enseña lo que se escanea
+let inicioVisto = null;
+function irEnVivo(nuevo) {
+  setHint('');
+  show('visor');
+  if (nuevo && mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; firstMesh = true; }
+  if (viewing !== 'vivo') $('back-live').onclick();
+  vistaTocada = false;
+  if (mesh) { mesh.visible = true; fit(); }
+  guia.ocultar(false);
 }
+$('live-btn').onclick = () => { irEnVivo(false); if (socket) socket.close(); };    // reconectar reenvía lo último
 function onStatus(s) {
-  onGuia(s.guia || null);
+  if (s.inicio && s.inicio !== inicioVisto) {
+    const empezando = s.cuadros < 5;
+    if (inicioVisto !== null || empezando) irEnVivo(empezando);
+    inicioVisto = s.inicio;
+  } else if (inicioVisto === null) inicioVisto = 0;
+  $('live-btn').classList.toggle('grabando', !!s.escaneando);
+  guia.datos(s.guia || null);
   $('frames').textContent = s.cuadros.toLocaleString('es-MX');
   $('kf').textContent = s.clave.toLocaleString('es-MX');
   if (s.mensaje && s.mensaje !== lastMsg) { log(s.mensaje); lastMsg = s.mensaje; }
@@ -560,8 +647,9 @@ function onProgress(p, processing) {
 setInterval(() => { if (progress && wasProcessing) {
   const p = progress, at = p._at; onProgress(p, true); p._at = at; } }, 1000);
 
+let socket = null;
 function connect() {
-  const ws = new WebSocket(`ws://${location.host}/visor`);
+  const ws = socket = new WebSocket(`ws://${location.host}/visor`);
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => { $('dot').classList.add('on'); $('conn-text').textContent = 'Programa activo'; };
   ws.onclose = () => { $('dot').classList.remove('on'); $('conn-text').textContent = 'Reconectando…'; setTimeout(connect, 2000); };
@@ -838,7 +926,7 @@ $('close-model').onclick = () => { $('back-live').onclick(); show('escaneos'); }
 $('review-btn').onclick = async () => {
   try {
     const d = await fetch('/api/escaneos').then(r => r.json());
-    const s = (d.escaneos || []).find(x => !x.en_curso && x.archivos.some(f => f.nombre === 'modelo_texturizado.glb'));
+    const s = (d.escaneos || []).find(x => !x.en_curso && x.archivos.some(f => f.nombre.endsWith('.fbx')));
     if (s) openScan(s.carpeta, s.nombre);
     else setHint('Todavía no hay un escaneo procesado. Termina un escaneo en el iPhone (Terminar en la PC) y espera a que se procese.');
   } catch (e) { setHint('No se pudo leer la carpeta de escaneos.'); }
