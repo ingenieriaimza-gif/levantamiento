@@ -177,6 +177,133 @@ def por_rasgos(P, des, banco_P, banco_des, rng, tol=0.004):
     return T, int(dentro.sum())
 
 
+def cintas(bgr, depth_m, mask, K):
+    """Centro 3D (cámara OpenCV) de cada cintita o punto oscuro pegado en la pieza clara."""
+    dh, dw = depth_m.shape
+    gris = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    h, w = gris.shape
+    # la cinta negra casi no devuelve profundidad y deja huecos en la máscara: se rellenan
+    llena = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    dentro = cv2.resize(llena, (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    lado = max(31, (w // 16) | 1)
+    # oscuro comparado con lo que lo rodea (así no depende de la luz)
+    peso = cv2.boxFilter(dentro.astype(np.float32), -1, (lado, lado))
+    media = cv2.boxFilter(gris.astype(np.float32) * dentro, -1, (lado, lado)) / np.maximum(peso, 1e-3)
+    oscuro = (dentro & (gris < media * 0.6)).astype(np.uint8)
+    oscuro = cv2.morphologyEx(oscuro, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, etiquetas, st, _ = cv2.connectedComponentsWithStats(oscuro, 8)
+    fx, fy, cx, cy = K
+    sx, sy = dw / w, dh / h
+    salida = []
+    for i in range(1, n):
+        x, y, bw, bh, area = st[i]
+        if area < w * h * 3e-5 or area > w * h * 6e-3:
+            continue
+        r = max(4, int(0.25 * max(bw, bh)))
+        x0, y0, x1, y1 = max(x - r, 0), max(y - r, 0), min(x + bw + r, w), min(y + bh + r, h)
+        m = (etiquetas[y0:y1, x0:x1] == i).astype(np.uint8)
+        cont = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+        (_, _), (rw, rh), _ = cv2.minAreaRect(cont[0])
+        if area < 0.55 * (rw + 1) * (rh + 1) or max(rw, rh) > 6 * (min(rw, rh) + 1):
+            continue                        # manchas irregulares, rayas y orillas no son cintas
+        anillo = (cv2.dilate(m, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0) & (cv2.dilate(m, np.ones((3, 3), np.uint8)) == 0)
+        entero = anillo.sum()
+        anillo &= dentro[y0:y1, x0:x1] & (oscuro[y0:y1, x0:x1] == 0)
+        if anillo.sum() < 0.9 * entero:
+            continue                        # en la orilla se ve a medias y su centro sale corrido
+        av, au = np.nonzero(anillo)
+        if len(au) < 12:
+            continue
+        # la cinta negra casi no devuelve profundidad: se toma de la pieza clara que la rodea (un plano)
+        u = (au + x0 + 0.5) * sx - 0.5
+        v = (av + y0 + 0.5) * sy - 0.5
+        z = depth_m[np.clip(np.rint(v).astype(int), 0, dh - 1), np.clip(np.rint(u).astype(int), 0, dw - 1)]
+        ok = z > 0
+        if ok.sum() < 10:
+            continue
+        ok &= np.abs(z - np.median(z[ok])) < 0.015
+        if ok.sum() < 10:
+            continue
+        A = np.c_[(u[ok] - cx) / fx, (v[ok] - cy) / fy, np.ones(ok.sum())]
+        coef = np.linalg.lstsq(A, 1.0 / z[ok], rcond=None)[0]        # plano: 1/z es lineal en la imagen
+        vv, uu = np.nonzero(m)
+        cu, cv_ = (uu.mean() + x0 + 0.5) * sx - 0.5, (vv.mean() + y0 + 0.5) * sy - 0.5
+        rayo = np.array([(cu - cx) / fx, (cv_ - cy) / fy, 1.0])
+        normal = np.array([coef[0], coef[1], coef[2]])           # del plano 1/z = n·rayo
+        if abs(normal @ rayo) / (np.linalg.norm(normal) * np.linalg.norm(rayo) + 1e-9) < 0.4:
+            continue                        # vista casi de canto: centro poco fiable
+        inv = float(rayo @ coef)
+        if 1.0 < inv < 10.0:
+            salida.append(rayo / inv)
+    return np.array(salida).reshape(-1, 3)
+
+
+def _parejas(A, mapa, tol):
+    """Para cada cinta vista (ya movida), la más cercana del mapa sin repetir."""
+    D = np.linalg.norm(A[:, None] - mapa[None], axis=2)
+    j = D.argmin(1)
+    d = D[np.arange(len(A)), j]
+    ok = (d < tol) & (D.argmin(0)[j] == np.arange(len(A)))
+    return np.nonzero(ok)[0], j[ok], d[ok]
+
+
+def _ajustar(P, mapa, T, tol=0.006):
+    for _ in range(4):
+        a, b, d = _parejas(P @ T[:3, :3].T + T[:3, 3], mapa, tol)
+        if len(a) < 3:
+            return T, 0, 1.0
+        T = _rigida(P[a], mapa[b])
+    a, b, d = _parejas(P @ T[:3, :3].T + T[:3, 3], mapa, 0.0045)
+    return T, len(a), float(np.sqrt((d ** 2).mean())) if len(d) else 1.0
+
+
+def por_cintas(P, mapa, previa, rng, sirve):
+    """Giro de la toma por la posición de las cintas. sirve(T) dice si la forma de la pieza también coincide.
+    Devuelve (matriz o None, cuántas cintas coinciden)."""
+    if len(P) < 3 or len(mapa) < 3:
+        return None, 0
+    # 1) casi donde estaba: se emparejan por cercanía
+    T, n, e = _ajustar(P, mapa, previa, 0.012)
+    if n >= 4 and e < 0.003 and sirve(T):
+        return T, n
+    if len(P) < 4 or len(mapa) < 4:
+        return None, 0
+    # 2) desde cero: tres cintas con las mismas distancias entre sí que tres del mapa
+    D = np.linalg.norm(mapa[:, None] - mapa[None], axis=2)
+    dp = np.linalg.norm(P[:, None] - P[None], axis=2)
+    candidatos = []
+    for _ in range(60):
+        i, j, k = rng.choice(len(P), 3, replace=False)
+        if min(dp[i, j], dp[i, k], dp[j, k]) < 0.015:
+            continue
+        a, b = np.nonzero(np.abs(D - dp[i, j]) < 0.004)
+        if not len(a):
+            continue
+        tercero = (np.abs(D[a] - dp[i, k]) < 0.004) & (np.abs(D[b] - dp[j, k]) < 0.004)
+        filas, c = np.nonzero(tercero)
+        if len(filas) > 300:
+            sel = rng.choice(len(filas), 300, replace=False)
+            filas, c = filas[sel], c[sel]
+        for f, m in zip(filas, c):
+            Th = _rigida(P[[i, j, k]], mapa[[a[f], b[f], m]])
+            Q = P @ Th[:3, :3].T + Th[:3, 3]
+            cerca = np.linalg.norm(Q[:, None] - mapa[None], axis=2).min(1) < 0.006
+            if cerca.sum() >= 4:
+                candidatos.append((int(cerca.sum()), len(candidatos), Th))
+    candidatos.sort(key=lambda x: (-x[0], x[1]))
+    probados = []
+    for _, _, Th in candidatos:
+        if any(np.abs(Th - x).max() < 0.03 for x in probados):
+            continue
+        probados.append(Th)
+        T, n, e = _ajustar(P, mapa, Th)
+        if n >= 4 and e < 0.003 and n >= 0.4 * len(P) and sirve(T):
+            return T, n
+        if len(probados) >= 12:
+            break
+    return None, 0
+
+
 class Seguidor:
     """Va armando la pieza toma por toma: primero la orienta con los detalles visibles y luego afina con la forma.
     Lo usan la vista en vivo (mientras mueves la pieza) y la creación del modelo final."""
@@ -190,6 +317,9 @@ class Seguidor:
         self.modelo, self.ultima = None, np.eye(4)
         self.banco_P, self.banco_des = np.zeros((0, 3)), np.zeros((0, 128), np.float32)
         self.claves = []                    # giros de las tomas guardadas para reconocer
+        self.mapa = np.zeros((0, 3))        # dónde está cada cinta en la pieza
+        self.veces = np.zeros(0)            # en cuántas tomas se ha visto
+        self.vistas = []
         self.encajadas = self.con_rasgos = self.buscadas = self.perdidas = 0
 
     def preparar(self, fr, bgr, depth_m):
@@ -202,26 +332,42 @@ class Seguidor:
             return None
         sx, sy = dw / float(fr["w"]), dh / float(fr["h"])
         K = (fr["fx"] * sx, fr["fy"] * sy, (fr["cx"] + 0.5) * sx - 0.5, (fr["cy"] + 0.5) * sy - 0.5)
-        return nube_de(depth_m, m, chica, K, self.voxel), rasgos(bgr, depth_m, m, K, self.sift), m, piel
+        P, des = rasgos(bgr, depth_m, m, K, self.sift)
+        return nube_de(depth_m, m, chica, K, self.voxel), (P, des, cintas(bgr, depth_m, m, K)), m, piel
 
     def agregar(self, pc, detalle):
         """Matriz cámara (OpenCV) -> pieza de esta toma, o None si no encajó."""
         if pc is None or len(pc.points) < 200:
             return None
-        P, des = detalle
+        P, des, puntos = detalle
         modelo, voxel = self.modelo, self.voxel
         nueva_clave = False
         if modelo is None:
             modelo, T, nueva_clave = o3d.geometry.PointCloud(pc), np.eye(4), True
         else:
-            # con las últimas tomas guardadas; si no alcanza, con todas (la pieza volvió a una cara ya vista)
-            Tr, n = por_rasgos(P, des, self.banco_P[-2500:], self.banco_des[-2500:], self.rng)
-            if n < 10 and len(self.banco_P) > 2500:
-                paso = max(1, len(self.banco_P) // 6000)
-                Tr2, n2 = por_rasgos(P, des, self.banco_P[::paso], self.banco_des[::paso], self.rng)
-                if n2 > n:
-                    Tr, n = Tr2, n2
-            if Tr is not None and n >= 8:
+            # primero las cintas pegadas (todas iguales: se reconocen por las distancias entre ellas)
+            def sirve(T):
+                e = reg.evaluate_registration(pc, modelo, 0.005, T)
+                return e.fitness > 0.45 and e.inlier_rmse < 0.0032
+            Tc, nc = por_cintas(puntos, self.mapa, self.ultima, self.rng, sirve)
+            Tr, n = (Tc, 8) if Tc is not None else (None, 0)
+            if Tr is None:
+                # con los detalles de las últimas tomas; si no alcanza, con todas (volvió a una cara ya vista)
+                Tr, n = por_rasgos(P, des, self.banco_P[-2500:], self.banco_des[-2500:], self.rng)
+                if n < 10 and len(self.banco_P) > 2500:
+                    paso = max(1, len(self.banco_P) // 6000)
+                    Tr2, n2 = por_rasgos(P, des, self.banco_P[::paso], self.banco_des[::paso], self.rng)
+                    if n2 > n:
+                        Tr, n = Tr2, n2
+                # con muchas cintas a la vista, un parecido de detalles que no las respeta es un engaño
+                if Tr is not None and len(puntos) >= 5 and len(self.mapa) >= 8:
+                    Q = puntos @ Tr[:3, :3].T + Tr[:3, 3]
+                    if (np.linalg.norm(Q[:, None] - self.mapa[None], axis=2).min(1) < 0.007).sum() < 3:
+                        Tr, n = None, 0
+            if Tc is not None and nc >= 5:
+                T = Tc                      # con cintas de sobra, ellas mandan: la forma «resbala» y acumula error
+                self.con_rasgos += 1
+            elif Tr is not None and n >= 8:
                 # la forma solo corrige un poco: en una superficie lisa «resbala»
                 r = reg.registration_icp(pc, modelo, 0.004, Tr,
                                          reg.TransformationEstimationPointToPlane(reg.TukeyLoss(k=0.002)),
@@ -247,11 +393,54 @@ class Seguidor:
             modelo = modelo.voxel_down_sample(voxel)
         self.modelo, self.ultima = modelo, T
         self.encajadas += 1
+        self._anotar_cintas(puntos, T)
+        self.vistas.append((puntos, T))     # para repartir el error entre todas al final
         if nueva_clave and len(P):
             self.claves.append(T)
             self.banco_P = np.vstack([self.banco_P, P @ T[:3, :3].T + T[:3, 3]])
             self.banco_des = np.vstack([self.banco_des, des])
         return T
+
+    def _anotar_cintas(self, puntos, T):
+        """Suma al mapa las cintas de una toma bien acomodada y afina las ya conocidas."""
+        if not len(puntos):
+            return
+        Q = puntos @ T[:3, :3].T + T[:3, 3]
+        nuevas = np.ones(len(Q), bool)
+        if len(self.mapa):
+            a, b, _ = _parejas(Q, self.mapa, 0.006)
+            # si casi ninguna de las vistas es conocida habiendo mapa, el giro es dudoso: no se anota nada
+            if len(Q) >= 6 and len(self.mapa) >= 8 and len(a) < 2:
+                return
+            self.veces[b] += 1
+            self.mapa[b] += (Q[a] - self.mapa[b]) / np.minimum(self.veces[b], 10)[:, None]
+            nuevas = np.linalg.norm(Q[:, None] - self.mapa[None], axis=2).min(1) > 0.011
+        self.mapa = np.vstack([self.mapa, Q[nuevas]])
+        self.veces = np.r_[self.veces, np.ones(nuevas.sum())]
+
+    def ajuste_global(self, vueltas=30):
+        """Con todas las tomas a la vez: mueve cintas y giros hasta que coincidan entre sí (quita el error que se
+        va sumando toma tras toma). Devuelve los giros en el mismo orden en que encajaron."""
+        giros = [T for _, T in self.vistas]
+        mapa = self.mapa.copy()
+        if len(mapa) < 6:
+            return giros
+        for v in range(vueltas):
+            tol = 0.012 if v < vueltas // 3 else 0.006 if v < 2 * vueltas // 3 else 0.0035
+            suma, cuenta = np.zeros_like(mapa), np.zeros(len(mapa))
+            for k, (P, _) in enumerate(self.vistas):
+                if len(P) < 4:
+                    continue
+                a, b, _d = _parejas(P @ giros[k][:3, :3].T + giros[k][:3, 3], mapa, tol)
+                if len(a) < 4:
+                    continue
+                if k:                       # la primera toma fija la orientación de la pieza
+                    giros[k] = _rigida(P[a], mapa[b])
+                np.add.at(suma, b, P[a] @ giros[k][:3, :3].T + giros[k][:3, 3])
+                np.add.at(cuenta, b, 1)
+            mapa[cuenta > 0] = suma[cuenta > 0] / cuenta[cuenta > 0][:, None]
+        self.mapa = mapa
+        return giros
 
     def pocas_marcas(self):
         return self.encajadas > 15 and self.con_rasgos < 0.5 * (self.encajadas - 1)
@@ -303,6 +492,9 @@ def preparar(carpeta, voxel=0.002):
         if k % 5 == 0:
             avance(0.40 * k / len(cuadros), f"Armando los giros ({k + 1} de {len(cuadros)})")
     modelo = seg.modelo
+    avance(0.41, "Ajustando todos los giros entre sí")
+    for k, T in zip(list(poses), seg.ajuste_global()):
+        poses[k] = T
     print(f"Pieza en la mano: {len(poses)} de {utiles} tomas encajaron ({seg.con_rasgos} por marcas visibles, "
           f"{seg.buscadas} se buscaron desde cero)", flush=True)
     if len(poses) < 10:
