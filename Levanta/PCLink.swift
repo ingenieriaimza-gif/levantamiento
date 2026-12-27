@@ -31,6 +31,8 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
     @Published private(set) var pcFreeGB: Double?
     @Published private(set) var pcFreeHours: Double?
     @Published private(set) var pcDiskFull = false
+    /// El programa de la PC sabe armar «pieza en la mano».
+    @Published private(set) var pcSupportsHand = false
     @Published private(set) var pcStage = ""
     @Published private(set) var pcRemaining: Int?
     /// Versión de la app del iPhone guardada en la PC (0 si no hay).
@@ -279,7 +281,9 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             let freeGB = (u.header["libre_gb"] as? NSNumber)?.doubleValue
             let freeHours = (u.header["libre_horas"] as? NSNumber)?.doubleValue
             let diskFull = (u.header["disco_lleno"] as? NSNumber)?.boolValue ?? false
+            let hand = (u.header["mano"] as? NSNumber)?.boolValue ?? false
             DispatchQueue.main.async {
+                self.pcSupportsHand = hand
                 self.pcFreeGB = freeGB
                 self.pcFreeHours = freeHours
                 self.pcDiskFull = diskFull
@@ -403,6 +407,7 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         lock.lock(); connectedFlag = connected; lock.unlock()
         state = connected ? .connected("192.168.1.20:8765") : .searching
         pcFrames = frames
+        pcSupportsHand = connected
         pcProcessing = processing
         pcProgress = progress
         pcStage = processing ? "Fusionando la profundidad" : ""
@@ -526,10 +531,16 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         return inflight
     }
 
-    func sendStart(name: String) {
-        let info: [String: Any] = ["nombre": name, "dispositivo": "iPhone",
+    func sendStart(name: String, extra: [String: Any] = [:]) {
+        var info: [String: Any] = ["nombre": name, "dispositivo": "iPhone",
                                    "sistema": ProcessInfo.processInfo.operatingSystemVersionString]
+        info.merge(extra) { _, new in new }
         if let d = FrameCodec.pack(kind: 2, header: info) { send(d, important: true) }
+    }
+
+    /// Tirar lo que se iba mandando (se salió sin terminar).
+    func sendDiscard() {
+        if let d = FrameCodec.pack(kind: 4, header: [:]) { send(d, important: true) }
     }
 
     func sendEnd() {

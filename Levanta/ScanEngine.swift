@@ -964,6 +964,13 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         modeler.start(framesDir: framesDir, detail: detail)
     }
 
+    /// «Pieza en la mano» usa la cámara por su cuenta: ARKit se pausa mientras esa pantalla está abierta.
+    func pauseCameraForHand() {
+        guard !isScanning else { return }
+        cameraHeldForModel = true
+        sceneView?.session.pause()
+    }
+
     /// Al cerrar la ventana del modelo: la cámara vuelve a prenderse.
     func resumeCameraAfterModel() {
         guard cameraHeldForModel else { return }

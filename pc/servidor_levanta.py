@@ -91,8 +91,17 @@ def local_ips():
 class Session:
     """Una sesión de escaneo: guarda cuadros en disco y mantiene una fusión en vivo de baja resolución."""
 
-    def __init__(self, root, name, info, live_voxel=0.012, dmax=3.5, refiner=None):
+    def __init__(self, root, name, info, live_voxel=0.012, dmax=3.5, refiner=None, mano=False):
         self.name = name
+        # «pieza en la mano»: iPhone fijo y la pieza se mueve; el giro de cada toma se calcula aquí
+        self.seguidor = None
+        if mano:
+            sys.path.insert(0, TOOLS)
+            from objeto_mano import Seguidor
+            self.seguidor = Seguidor()
+            live_voxel, dmax, refiner = 0.002, 1.0, None
+            info = dict(info, modo="mano", depthUnits="0.1mm")
+        self.live_voxel = live_voxel
         self.dir = os.path.join(root, f"RGBD_{name}")
         os.makedirs(os.path.join(self.dir, "frames"), exist_ok=True)
         self.jsonl = open(os.path.join(self.dir, "frames.jsonl"), "a", encoding="utf-8")
@@ -136,7 +145,10 @@ class Session:
         self.keyframes += int(line["kf"])
         self.dims = dims
         try:
-            self._integrate(h, jpeg, depth, conf, dw, dh)
+            if self.seguidor is not None:
+                self._integrar_mano(h, jpeg, depth, dw, dh)
+            else:
+                self._integrate(h, jpeg, depth, conf, dw, dh)
         except Exception as e:      # noqa: BLE001 — la vista previa es un extra: el cuadro ya quedó guardado en disco
             self.fallos_vivo += 1
             if self.fallos_vivo <= 3:
@@ -157,6 +169,33 @@ class Session:
         with open(os.path.join(self.dir, "fotos_hr.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps(line) + "\n")
         self.fotos_hr = n + 1
+
+    def _integrar_mano(self, h, jpeg, depth, dw, dh):
+        """Separa la pieza, calcula cuánto giró y la suma a la vista en vivo."""
+        from objeto_mano import pose_mundo
+        img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return
+        d = np.frombuffer(depth, dtype="<u2").reshape(dh, dw).astype(np.float32) * 0.0001
+        listo = self.seguidor.preparar(h, img, d)
+        if listo is None:
+            return
+        pc, detalle, mask, _piel = listo
+        T = self.seguidor.agregar(pc, detalle)
+        if T is None:
+            return
+        mm = np.where(mask, np.clip(d * 1000 + 0.5, 0, 65535), 0).astype("<u2")
+        self._integrate(dict(h, T=pose_mundo(T).T.ravel().tolist()), jpeg, mm.tobytes(),
+                        np.full((dh, dw), 2, np.uint8).tobytes(), dw, dh)
+
+    def aviso_mano(self):
+        """Lo que conviene decirle a la persona mientras mueve la pieza."""
+        sg = self.seguidor
+        from objeto_mano import AVISO_MARCAS
+        if sg.pocas_marcas():
+            return AVISO_MARCAS
+        return f"Pieza: {sg.encajadas} tomas armadas" + (
+            f" · {sg.perdidas} no encajaron (muévela más despacio)" if sg.perdidas > 3 else "")
 
     def _integrate(self, h, jpeg, depth, conf, dw, dh):
         d = np.frombuffer(depth, dtype="<u2").reshape(dh, dw).copy()
@@ -210,7 +249,7 @@ class Session:
             return None
         m = tm.to_legacy()
         if len(m.triangles) > max_triangles:
-            m = m.simplify_vertex_clustering(voxel_size=0.012 * (len(m.triangles) / max_triangles) ** 0.5)
+            m = m.simplify_vertex_clustering(voxel_size=self.live_voxel * (len(m.triangles) / max_triangles) ** 0.5)
         V = np.asarray(m.vertices, dtype=np.float32)
         C = np.asarray(m.vertex_colors)
         if C.size and C.max() > 1.5:
@@ -218,7 +257,10 @@ class Session:
         C = (np.clip(C, 0, 1) * 255).astype(np.uint8) if C.size else np.full((len(V), 3), 180, np.uint8)
         F = np.asarray(m.triangles, dtype=np.uint32)
         payload = V.tobytes() + C.tobytes() + F.tobytes()
-        return pack(MSG_MESH, {"nv": int(len(V)), "nt": int(len(F))}, payload)
+        cab = {"nv": int(len(V)), "nt": int(len(F))}
+        if self.seguidor is not None:
+            cab["mano"] = self.name          # el visor de la PC encuadra la pieza (es chica)
+        return pack(MSG_MESH, cab, payload)
 
     def close(self):
         self.jsonl.close()
@@ -247,7 +289,7 @@ class Server:
         self.phone_measures = []
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)   # fusión: un hilo
         self.status = {"cuadros": 0, "clave": 0, "mensaje": "Esperando al iPhone", "procesando": False,
-                       "resultados": []}
+                       "resultados": [], "mano": True}     # sabe armar «pieza en la mano»
         self.disco_lleno = False
         # trabajo pesado en curso (crear el modelo, vista foto, HTML): para poder verlo por dentro y cancelarlo
         self.proc_actual = None
@@ -340,11 +382,12 @@ class Server:
                             refiner = await self.live_refiner()
                             self.session = Session(self.root, name,
                                                    {"device": h.get("dispositivo", "iPhone"),
-                                                    "system": h.get("sistema", "")}, refiner=refiner)
+                                                    "system": h.get("sistema", "")}, refiner=refiner,
+                                                   mano=h.get("modo") == "mano")
                             self.status.update(cuadros=0, clave=0)
                             self._n_cuadros, self._bytes_cuadros, self._t_primero = 0, 0, None
                             self.revisar_disco(forzar=True)
-                            if getattr(self, "zones", None):      # piezas marcadas antes de empezar a grabar
+                            if getattr(self, "zones", None) and self.session.seguidor is None:      # piezas marcadas antes de empezar a grabar
                                 with open(os.path.join(self.session.dir, "zonas.json"), "w", encoding="utf-8") as f:
                                     json.dump({"zonas": self.zones, "solo": getattr(self, "solo", False)}, f)
                             await self.send_status(f"Escaneo iniciado: {name}")
@@ -370,6 +413,8 @@ class Server:
                         await loop.run_in_executor(self.pool, self.session.add_frame, h, jpeg, depth, conf)
                         self.status["cuadros"] = self.session.frames
                         self.status["clave"] = self.session.keyframes
+                        if self.session.seguidor is not None and self.session.frames % 8 == 0:
+                            await self.send_status(self.session.aviso_mano())
                     elif kind == MSG_PHOTO and self.session is not None:
                         if not self.disco_lleno:
                             nj = int(h["nj"])
@@ -463,7 +508,8 @@ class Server:
         loop = asyncio.get_running_loop()
         pausa = 2.0
         while True:
-            await asyncio.sleep(pausa)
+            await asyncio.sleep(min(pausa, 1.0) if self.session is not None
+                                and self.session.seguidor is not None else pausa)
             s = self.session
             if s is None or not s.dirty:
                 continue
@@ -558,8 +604,15 @@ class Server:
         if usar_ia:
             await self.send_status("Procesando con IA de profundidad (Prompt Depth Anything)…")
         # -X utf8: salida en UTF-8 aunque Windows use otra codificación por defecto
+        guion = "procesar_rgbd.py"
+        try:
+            with open(os.path.join(sdir, "meta.json"), encoding="utf-8") as f:
+                if json.load(f).get("modo") == "mano":
+                    guion, usar_ia = "objeto_mano.py", False
+        except (OSError, ValueError, AttributeError):
+            pass
         cmds = [
-            [py, "-I", "-X", "utf8", os.path.join(TOOLS, "procesar_rgbd.py"), sdir, "--salida", out,
+            [py, "-I", "-X", "utf8", os.path.join(TOOLS, guion), sdir, "--salida", out,
              "--voxel", "0.004", "--dmax", "3.5", "--conf", "2", "--lecturas", "2",
              # triángulos, texturas y vóxel final los decide procesar_rgbd según la RAM de la PC y el tamaño
              # del espacio (tools/perfil.py); el avance se guarda para continuar si se cancela o falla
@@ -840,7 +893,7 @@ class Server:
                 f.write(str(n))
         except OSError:
             pass
-        for fn in ("frames", "fotos_hr", "avance"):
+        for fn in ("frames", "fotos_hr", "avance", "mano_procesado"):
             shutil.rmtree(os.path.join(sdir, fn), ignore_errors=True)
         for fn in ("frames.jsonl", "fotos_hr.jsonl", "meta.json", "zonas.json"):
             try:

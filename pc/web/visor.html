@@ -386,6 +386,8 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.01, 2
 camera.position.set(2.5, 2, 2.5);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+let manoActual, vistaTocada = false;
+controls.addEventListener('start', () => { vistaTocada = true; });
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.1));
 const grid = new THREE.GridHelper(10, 20, 0x2a313b, 0x1b2027);
 scene.add(grid);
@@ -437,6 +439,9 @@ function onMesh(h, buf, off) {
   scene.add(mesh);
   $('tris').textContent = nt.toLocaleString('es-MX');
   if (firstMesh && viewing === 'vivo') { fit(); firstMesh = false; }
+  // «pieza en la mano»: es chica y va creciendo; se encuadra sola hasta que muevas la vista con el ratón
+  if (h.mano !== manoActual) { manoActual = h.mano; vistaTocada = false; grid.visible = !h.mano; }
+  if (h.mano && !vistaTocada && viewing === 'vivo') fit();
 }
 
 let lastMsg = '';

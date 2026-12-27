@@ -140,6 +140,8 @@ enum DemoMode {
             engine.pcCapture = true
             engine.keyframeCount = 240
             link.demoState(connected: true, frames: 2410, processing: true, progress: 0.42)
+        case "mano":
+            link.demoState(connected: true, frames: 184, processing: false, progress: nil)
         case "calor":
             engine.processMode = .pc
             engine.pcCapture = true

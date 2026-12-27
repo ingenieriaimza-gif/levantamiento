@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var demoViewer = false           // solo en el modo de demostración (capturas automáticas)
+    @State private var showHand = false
     @State private var settingsDetent: PresentationDetent = .medium
     /// Panel de abajo extendido o minimizado (minimizado solo queda el botón de escanear, sin fondo).
     @State private var panelExpanded = true
@@ -83,10 +84,17 @@ struct ContentView: View {
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
             if scene.hasPrefix("revision") { claudeRequest = ClaudeRequest(directory: nil) }
             demoViewer = scene == "visor"
+            showHand = scene == "mano"
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 DemoMode.markReady()
             }
+        }
+        // la cámara de ARKit vuelve cuando la otra pantalla ya soltó la suya
+        .fullScreenCover(isPresented: $showHand, onDismiss: {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { engine.resumeCameraAfterModel() }
+        }) {
+            HandCaptureView(link: engine.link, demo: DemoMode.isOn, onClose: { showHand = false })
         }
         .sheet(isPresented: $demoViewer) {
             StlViewerSheet(url: DemoMode.sampleSTL)
@@ -380,6 +388,12 @@ struct ContentView: View {
                         PCFinishButton(engine: engine, link: engine.link)
                     }
                     FrameObjectButton(focus: engine.focus) { frameObject() }
+                    if !modeLocked {
+                        HandModeButton(link: engine.link) {
+                            engine.pauseCameraForHand()
+                            showHand = true
+                        }
+                    }
                     if !engine.isScanning && engine.keyframeCount > 0 {
                         ClaudeReviewButton(focus: engine.focus) {
                             engine.currentFramesDirectory { claudeRequest = ClaudeRequest(directory: $0) }

@@ -60,7 +60,8 @@ def solo_objetos(mesh, zonas):
         parte = o3d.geometry.TriangleMesh(mesh)
         parte.remove_triangles_by_mask(~dentro)
         parte.remove_unreferenced_vertices()
-        total += quitar_apoyo(parte, c, h)[0]
+        # «pieza en la mano»: no hay mesa que quitar (la cara plana de abajo es de la propia pieza)
+        total += parte if z.get("apoyo") is False else quitar_apoyo(parte, c, h)[0]
     if len(total.triangles) == 0:
         return None
     total.compute_vertex_normals()
