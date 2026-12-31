@@ -46,10 +46,11 @@ struct PhoneFinishButton: View {
         Button {
             confirm = true
         } label: {
-            Label("Terminar y crear el STEP en el iPhone", systemImage: "cube.fill")
+            Label("Terminar y crear el STEP", systemImage: "cube.fill")
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }

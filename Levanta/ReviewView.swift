@@ -87,6 +87,8 @@ struct ReviewView: View {
                         measure.active = measuring
                     } label: {
                         Label("Medir", systemImage: "ruler")
+                            .lineLimit(1)
+                            .fixedSize()
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
@@ -100,6 +102,8 @@ struct ReviewView: View {
                     .disabled(content == nil && !isPhoto)
                     .sensoryFeedback(.selection, trigger: measuring)
                     Button("Cerrar") { dismiss() }
+                        .lineLimit(1)
+                        .fixedSize()
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 44)
@@ -107,6 +111,7 @@ struct ReviewView: View {
                         .buttonStyle(PressableStyle())
                         .foregroundStyle(.primary)
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)      // como las barras de iOS
 
                 Spacer()
 
@@ -183,7 +188,7 @@ struct ReviewView: View {
             if engine.pointCount > 0 { Button(engine.pcCapture ? "Mapa de recorrido (iPhone)" : "Nube de puntos") { select(.cloud) } }
         } label: {
             HStack(spacing: 4) {
-                Text(sourceTitle).lineLimit(1)
+                Text(sourceTitle).lineLimit(1).minimumScaleFactor(0.8)
                 Image(systemName: "chevron.down").font(.caption2)
             }
             .font(.subheadline.weight(.semibold))

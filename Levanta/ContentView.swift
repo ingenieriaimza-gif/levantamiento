@@ -1227,10 +1227,11 @@ struct PCFinishButton: View {
         Button {
             confirm = true
         } label: {
-            Label("Terminar y crear el modelo en la PC", systemImage: "checkmark.circle.fill")
+            Label("Terminar y crear el modelo", systemImage: "checkmark.circle.fill")
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
