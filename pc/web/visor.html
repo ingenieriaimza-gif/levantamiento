@@ -3,147 +3,277 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1c1c1e">
 <title>Levantamiento 3D</title>
 <link rel="icon" href="/web/icono.png">
 <style>
+  /* Misma línea que la app del iPhone: colores del sistema de Apple en oscuro, materiales translúcidos,
+     esquinas continuas y el ámbar de Levanta solo para la acción principal. Tipografía Inter (libre, OFL),
+     la más parecida a SF Pro que se puede incluir en Windows; en una Mac se usa la del sistema. */
+  @font-face { font-family: "Inter L3D"; src: url(/web/fuentes/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
   :root {
-    --bg: #0e1115; --panel: rgba(22, 26, 32, 0.92); --solid: #161a20; --line: #2a313b;
-    --fg: #e8ecf1; --muted: #8b95a3; --accent: #f5a524; --ok: #3fcf6e; --bad: #f0584a;
-    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-    --sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+    --bg: #000; --stage: #151517; --surface: #1c1c1e; --surface-2: #2c2c2e;
+    --fill: rgba(120,120,128,.24); --fill-2: rgba(120,120,128,.38); --sep: rgba(84,84,88,.6); --hair: rgba(255,255,255,.09);
+    --label: #fff; --label-2: rgba(235,235,245,.64); --label-3: rgba(235,235,245,.34);
+    --accent: #f5a821; --accent-hover: #ffb73a; --on-accent: #1c1200;
+    --green: #30d158; --red: #ff453a; --orange: #ff9f0a; --blue: #0a84ff;
+    --material: rgba(30,30,32,.74); --blur: saturate(180%) blur(30px);
+    --shadow: 0 1px 2px rgba(0,0,0,.24), 0 12px 32px rgba(0,0,0,.36);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter L3D", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+    --r-card: 18px; --r-row: 12px;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); overflow: hidden; }
-  #view { position: fixed; inset: 0; }
-  header { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 18px;
-           padding: 0 16px; background: var(--solid); border-bottom: 1px solid var(--line); z-index: 5; }
-  header h1 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-  header h1 img { width: 22px; height: 22px; border-radius: 5px; }
-  nav { display: flex; gap: 4px; }
-  nav button { background: transparent; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 8px; font: inherit; cursor: pointer; }
-  nav button[aria-selected="true"] { background: #232a33; color: var(--fg); }
-  nav button:hover { color: var(--fg); }
-  .conn { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-  #dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
-  #dot.on { background: var(--ok); }
-  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(8px); padding: 14px 16px; }
-  #stats { top: 66px; left: 16px; display: flex; gap: 22px; }
-  #progress { top: 160px; left: 16px; width: min(440px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; }
-  .prog { display: flex; flex-direction: column; gap: 6px; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--label); overflow: hidden;
+    font: 400 14px/1.43 var(--sans); letter-spacing: -.006em; font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+  ::selection { background: rgba(245,168,33,.35); }
+  :focus-visible { outline: 3px solid rgba(245,168,33,.75); outline-offset: 2px; }
+  #view { position: fixed; inset: 0; background: var(--stage); }
+
+  /* ---------- barra superior */
+  header { position: fixed; inset: 0 0 auto 0; height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    gap: 12px; padding: 0 16px; background: var(--material); backdrop-filter: var(--blur); border-bottom: .5px solid var(--sep); z-index: 6; }
+  header h1 { justify-self: start; margin: 0; display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  header h1 img { width: 24px; height: 24px; border-radius: 6px; }
+  nav { justify-self: center; display: flex; gap: 2px; padding: 2px; background: var(--fill); border-radius: 10px; }
+  nav button { border: 0; background: transparent; color: var(--label); padding: 5px 15px; border-radius: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  nav button:hover:not([aria-selected="true"]) { background: rgba(255,255,255,.06); }
+  nav button[aria-selected="true"] { background: #636366; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .conn { justify-self: end; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--label-2); white-space: nowrap; }
+  #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  #dot.on { background: var(--green); }
+  @media (max-width: 880px) { header h1 span, .conn #conn-text { display: none; } }
+
+  /* ---------- botones */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 6px 15px;
+    border: 0; border-radius: 999px; background: var(--fill); color: var(--label); font-size: 13px; font-weight: 500;
+    white-space: nowrap; cursor: pointer; transition: background-color .15s, transform .1s, opacity .15s; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+  .btn:hover:not(:disabled) { background: var(--fill-2); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary:disabled { background: var(--fill); color: var(--label); }
+  .btn.danger { color: var(--red); }
+  .btn.mini { min-height: 26px; padding: 3px 11px; font-size: 12px; }
+  .btn.on, #viewbtns .btn.on { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------- paneles flotantes sobre el 3D */
+  .panel { position: fixed; background: var(--material); backdrop-filter: var(--blur); border: .5px solid var(--hair);
+    border-radius: var(--r-card); box-shadow: var(--shadow); padding: 14px 16px; }
+  #col-izq { position: fixed; top: 64px; left: 16px; width: min(400px, calc(100% - 32px)); display: flex; flex-direction: column;
+    align-items: flex-start; gap: 10px; pointer-events: none; z-index: 3; }
+  #col-izq > .panel { position: static; pointer-events: auto; }
+  #stats { display: flex; gap: 22px; padding: 11px 18px; }
+  .stat { display: flex; flex-direction: column; gap: 1px; }
+  .stat b { font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--label-2); font-size: 12px; }
+  #progress { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+  .prog { display: flex; flex-direction: column; gap: 7px; }
   .prog-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .prog-pct { font: 600 22px/1 var(--mono); font-variant-numeric: tabular-nums; }
-  .prog-time { font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-  .prog-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .prog-pct { font-size: 24px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .prog-time { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; text-align: right; }
+  .prog-bar { height: 6px; border-radius: 99px; background: var(--fill); overflow: hidden; }
   .prog-bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .6s ease; }
-  .prog-stage { font-size: 12px; color: var(--muted); }
-  .prog.done .prog-bar > i { background: var(--ok); }
-  .prog-diag { font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-  .prog-diag.warn { color: var(--accent); }
+  .prog.done .prog-bar > i { background: var(--green); }
+  .prog-stage { font-size: 13px; color: var(--label-2); }
+  .prog-diag { font-size: 11px; color: var(--label-3); font-variant-numeric: tabular-nums; }
+  .prog-diag.warn { color: var(--orange); }
   .prog-actions { display: flex; gap: 8px; justify-content: flex-end; }
-  .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-  .diag-grid .stat b.warn { color: var(--accent); }
-  .diag-grid .stat b.bad { color: var(--bad); }
-  .stat { display: flex; flex-direction: column; }
-  .stat b { font: 600 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-  #viewbtns { top: 66px; right: 16px; display: flex; gap: 8px; padding: 10px; }
-  #log { bottom: 16px; left: 16px; width: min(560px, calc(100% - 340px)); max-height: 28vh; overflow: auto; font: 12px/1.5 var(--mono); color: var(--muted); }
-  #log div:last-child { color: var(--fg); }
-  #ips { bottom: 16px; right: 16px; text-align: right; }
-  #ips b { font: 600 18px var(--mono); color: var(--accent); display: block; }
-  #ips span { color: var(--muted); font-size: 12px; }
-  button.btn { background: #1d232b; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
-  button.btn:hover:not(:disabled) { border-color: var(--accent); }
-  button.btn.primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
-  button.btn:disabled { opacity: .45; cursor: default; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .page { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; background: var(--bg); overflow: auto; padding: 24px; z-index: 4; }
-  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .page h2 { margin: 0; font-size: 20px; }
-  .log { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: #0b0e12; border: 1px solid var(--line);
-         border-radius: 8px; padding: 10px; max-height: 60vh; overflow: auto; color: var(--muted); margin: 0; }
-  .muted { color: var(--muted); }
-  .card { background: var(--solid); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .scan-title { font-weight: 600; font-family: var(--mono); }
-  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
-  .pill.ok { color: var(--ok); border-color: rgba(63,207,110,.4); }
-  .pill.warn { color: var(--accent); border-color: rgba(245,165,36,.4); }
-  .files { display: flex; gap: 8px; flex-wrap: wrap; }
-  .scan-body { display: flex; flex-direction: column; gap: 10px; }
-  .file-group { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
-  .file-group h4 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .file-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .file-row > div:first-child { min-width: 0; }
-  .file-title { font-weight: 600; }
-  .btn.danger { color: #ff8a80; border-color: rgba(255,138,128,.35); }
-  .btn.danger:hover { background: rgba(255,138,128,.12); }
-  .confirm-del { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px;
-    border: 1px solid rgba(255,138,128,.35); background: rgba(255,138,128,.07); }
-  .m-axes { display: flex; gap: 10px; flex-wrap: wrap; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
-  .m-axes .ax { padding: 1px 7px; border-radius: 6px; background: rgba(255,255,255,.06); }
-  .m-axes .ax.x { color: #ff7b72; } .m-axes .ax.y { color: #7ee787; } .m-axes .ax.z { color: #79c0ff; }
-  .files button { font-family: var(--mono); font-size: 12px; }
-  .ver { font: 600 28px var(--mono); }
-  #upd-msg { min-height: 1.4em; }
-  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
-  .drop.over, .drop:hover { border-color: var(--accent); color: var(--fg); }
-  table.req { border-collapse: collapse; font-size: 13px; width: 100%; }
-  table.req td, table.req th { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
-  table.req th { color: var(--muted); font-weight: 500; }
-  .okc { color: var(--ok); } .badc { color: var(--bad); }
-  .note { padding: 10px 12px; border-radius: 8px; background: #1d232b; }
-  #meas { top: 130px; right: 16px; width: 340px; max-height: calc(100vh - 260px); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
-  #meas h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
-  .m-item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-  .m-item.cal { border-color: var(--accent); }
-  .m-top { display: flex; align-items: baseline; gap: 8px; }
-  .m-top b { font: 600 18px var(--mono); font-variant-numeric: tabular-nums; }
-  .m-src { font-size: 11px; color: var(--muted); }
-  .m-src.iphone { color: #5ab0ff; }
-  .m-sub { font: 12px var(--mono); color: var(--muted); }
-  .m-row { display: flex; gap: 6px; align-items: center; font-size: 12px; flex-wrap: wrap; }
-  .m-row input[type=number] { width: 90px; background: #0f1318; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: 12px var(--mono); }
-  .m-err { font: 600 12px var(--mono); }
-  button.mini { padding: 3px 8px; font-size: 12px; }
+
+  #viewbtns { bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 5px; border-radius: 999px; z-index: 3; }
+  #viewbtns .btn { background: transparent; min-height: 36px; padding: 7px 15px; }
+  #viewbtns .btn:hover:not(:disabled) { background: var(--fill); }
+  #viewbtns .btn.primary { background: var(--accent); color: var(--on-accent); }
+  #viewbtns .btn.primary:hover { background: var(--accent-hover); }
+  #viewbtns .btn.on, #viewbtns .btn.on:hover { background: var(--accent); color: var(--on-accent); }
+  #live-btn .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--label-3); }
+  #live-btn.grabando .punto { background: var(--red); animation: late 1.2s infinite; }
+  @keyframes late { 50% { opacity: .25; } }
+
+  #viewing { top: 64px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 5px 5px 16px;
+    border-radius: 999px; z-index: 3; max-width: calc(100% - 32px); }
+  #back-live { display: none !important; }      /* «En vivo» ya está en la barra de abajo */
+  #viewing-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; }
+
+  #hint { bottom: 72px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100% - 32px));
+    padding: 9px 18px; border-radius: 19px; text-align: center; font-weight: 500; font-size: 13px; z-index: 5; }
+
+  #log { bottom: 16px; left: 16px; max-width: min(380px, calc(50% - 290px)); max-height: 38px; overflow: hidden; border-radius: 19px;
+    padding: 9px 14px; font-size: 12px; line-height: 1.6; color: var(--label-2); z-index: 3; }
+  #log div { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #log div:last-child { display: block; color: var(--label); }
+  #log:hover, #log:focus { max-width: min(580px, calc(100% - 32px)); max-height: 40vh; overflow: auto; border-radius: var(--r-card); }
+  #log:hover div, #log:focus div { display: block; white-space: normal; }
+  #log:empty { display: none; }
+
+  #ips { bottom: 16px; right: 16px; text-align: right; padding: 9px 14px; max-width: min(320px, calc(50% - 290px)); }
+  #ips .rotulo { display: block; font-size: 11px; color: var(--label-2); }
+  #ips b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #ips span.extra { color: var(--label-2); font-size: 11px; }
+  @media (max-width: 1060px) {
+    #log { bottom: 70px; max-width: min(380px, calc(100% - 32px)); }
+    #ips { display: none; }
+    #hint { bottom: 118px; }
+    #meas { top: 116px; }
+  }
+
+  /* ---------- pantalla de inicio (todavía no llega nada) */
+  #inicio { position: fixed; inset: 52px 0 72px 0; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 2; pointer-events: none; }
+  #inicio .tarjeta { pointer-events: auto; width: min(440px, 100%); max-height: 100%; overflow: auto; text-align: center;
+    background: var(--material); backdrop-filter: var(--blur); border: .5px solid var(--hair); border-radius: 28px; box-shadow: var(--shadow); padding: 28px 30px 24px; }
+  #inicio svg.dibujo { width: 72px; height: 72px; color: var(--accent); }
+  #inicio h2 { margin: 10px 0 6px; font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.022em; }
+  #inicio p { margin: 0; color: var(--label-2); }
+  .direccion { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 14px; padding: 12px 12px 12px 16px;
+    background: var(--fill); border-radius: var(--r-row); text-align: left; }
+  .direccion span { display: block; font-size: 12px; color: var(--label-2); }
+  .direccion b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.015em; font-variant-numeric: tabular-nums; user-select: all; }
+  #inicio .nota { font-size: 12.5px; }
+  #inicio #inicio-zona { margin: 0 0 12px; color: var(--label); font-size: 13px; }
+
+  /* ---------- medidas */
+  #meas { top: 64px; right: 16px; width: 320px; max-height: calc(100vh - 160px); overflow: auto; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
+  #meas h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  #meas-empty { font-size: 13px; }
+  .m-item { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: var(--r-row); background: rgba(255,255,255,.06); }
+  .m-item.cal { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .m-top { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+  .m-top b { font-size: 20px; font-weight: 600; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+  .m-src { margin-left: auto; font-size: 11px; color: var(--label-2); }
+  .m-src.iphone { color: var(--blue); }
+  .m-sub { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+  .m-axes { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .m-axes .ax.x { color: #ff6961; } .m-axes .ax.y { color: #4cd964; } .m-axes .ax.z { color: #64a8ff; }
+  .m-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--label-2); }
+  .m-row input[type=number] { width: 92px; background: var(--fill); border: 0; border-radius: 8px; padding: 5px 9px; font-size: 13px; color: var(--label); }
+  .m-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--label); }
+  .m-row input[type=radio] { appearance: none; margin: 0; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--label-3); cursor: pointer; }
+  .m-row input[type=radio]:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.3l2 2L9 4' fill='none' stroke='%231c1200' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
+  .m-row .btn.mini { margin-left: auto; }
+  .m-err { font-size: 12px; font-weight: 600; }
   #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
-  .mlabel { position: absolute; transform: translate(-50%, -120%); background: rgba(14,17,21,.88); border: 1px solid var(--accent);
-            color: var(--fg); font: 600 12px var(--mono); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
-  .mlabel.iphone { border-color: #5ab0ff; }
-  #guia { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column;
-          align-items: center; background: radial-gradient(120% 90% at 50% 35%, #1c2230 0%, #07090d 70%); color: #f5f5f7;
-          font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-          animation: aparece .35s ease-out; }
+  .mlabel { position: absolute; transform: translate(-50%, -140%); display: flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+    background: rgba(255,255,255,.96); color: #000; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+  .mlabel::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .mlabel.iphone::before { background: var(--blue); }
+
+  /* ---------- páginas */
+  .page { position: fixed; inset: 52px 0 0 0; background: var(--bg); overflow: auto; padding: 28px 24px 48px; z-index: 4; }
+  .wrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .page h2 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.024em; }
+  .titulo { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .titulo h2 { margin-right: auto; }
+  .card { background: var(--surface); border-radius: var(--r-card); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  /* estados vacíos, como ContentUnavailableView: icono, título y una línea */
+  .card.vacio { align-items: center; text-align: center; gap: 6px; padding: 44px 24px; }
+  .card.vacio::before { content: ""; width: 46px; height: 46px; margin-bottom: 6px; background: var(--label-3); -webkit-mask: var(--icono) center / contain no-repeat; mask: var(--icono) center / contain no-repeat; }
+  .card .titulo-vacio { display: none; font-size: 20px; font-weight: 700; letter-spacing: -.018em; }
+  .card.vacio .titulo-vacio { display: block; }
+  #proc-card { --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l2.5-7 5 14 2.5-7h4'/%3E%3C/svg%3E"); }
+  #claude-card { --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z'/%3E%3Cpath d='M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z'/%3E%3C/svg%3E"); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--label-2); font-size: 13px; }
+  .log { margin: 0; padding: 12px 14px; max-height: 56vh; overflow: auto; white-space: pre-wrap; font: 12px/1.55 var(--mono);
+    color: var(--label-2); background: var(--bg); border-radius: var(--r-row); }
+  input[type=text] { background: var(--fill); border: 0; border-radius: 10px; padding: 8px 12px; color: var(--label); font-size: 13px; }
+  input[type=text]::placeholder { color: var(--label-3); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--label-2); }
+  .pill.ok { color: var(--green); }
+  .pill.warn { color: var(--orange); }
+  .pill.ok::before, .pill.warn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* tarjeta de cada escaneo */
+  .scan-head { display: flex; align-items: center; gap: 14px; }
+  .thumb { width: 52px; height: 52px; flex: none; border-radius: 13px; overflow: hidden; display: grid; place-items: center;
+    background: linear-gradient(160deg, #4a4a4e, #2c2c2e); color: var(--label); }
+  .thumb.ok { background: linear-gradient(160deg, #ffbf47, #e08f00); color: var(--on-accent); }
+  .thumb svg { width: 28px; height: 28px; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .scan-name { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .scan-title { font-size: 16px; font-weight: 600; letter-spacing: -.012em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scan-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--label-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .scan-body { display: flex; flex-direction: column; gap: 10px; }
+  .scan-body:empty { display: none; }
+  .files-box { border-radius: var(--r-row); background: rgba(255,255,255,.045); }
+  .file-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; flex-wrap: wrap; }
+  .file-row + .file-row { border-top: .5px solid var(--sep); }
+  .file-row > div:first-child { min-width: 0; flex: 1 1 300px; }
+  .file-title { font-weight: 600; font-size: 13px; }
+  .file-row .muted { font-size: 12px; }
+  .scan-actions:empty { display: none; }
+  .confirm-del { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--r-row); background: rgba(255,69,58,.12); }
+  .menu { position: relative; flex: none; }
+  .menu > summary { list-style: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); cursor: pointer; }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu > summary:hover, .menu[open] > summary { background: var(--fill-2); }
+  .menu > summary svg { width: 18px; height: 18px; }
+  .menu-list { position: absolute; right: 0; top: 38px; z-index: 20; min-width: 236px; display: flex; flex-direction: column; padding: 6px;
+    background: rgba(44,44,46,.94); backdrop-filter: var(--blur); border: .5px solid var(--hair); border-radius: 14px; box-shadow: var(--shadow); }
+  .menu-list button { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--label); font-size: 13px; text-align: left; cursor: pointer; }
+  .menu-list button:hover:not(:disabled) { background: var(--fill); }
+  .menu-list button:disabled { opacity: .5; cursor: default; }
+  .menu-list button.danger { color: var(--red); }
+  .menu-list hr { width: 100%; border: 0; border-top: .5px solid var(--sep); margin: 5px 0; }
+  .carpeta-ruta { font-size: 14px; word-break: break-all; }
+  details.ruta > summary { width: max-content; cursor: pointer; color: var(--label-2); font-size: 13px; }
+  details.ruta > summary:hover { color: var(--label); }
+  details.ruta > .row { margin-top: 10px; }
+
+  /* actualizaciones */
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .ver { font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -.022em; font-variant-numeric: tabular-nums; }
+  #upd-msg { min-height: 1.4em; text-align: center; }
+  .drop { display: block; border: 1.5px dashed var(--sep); border-radius: var(--r-row); padding: 22px; text-align: center; color: var(--label-2); cursor: pointer; transition: border-color .15s, background-color .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); color: var(--label); background: rgba(245,168,33,.06); }
+  table.req { border-collapse: collapse; font-size: 13px; width: 100%; }
+  table.req td, table.req th { padding: 6px 8px; border-bottom: .5px solid var(--sep); text-align: left; font-variant-numeric: tabular-nums; }
+  table.req th { color: var(--label-2); font-weight: 500; }
+  .okc { color: var(--green); } .badc { color: var(--red); }
+  .note { padding: 11px 14px; border-radius: var(--r-row); background: var(--fill); }
+
+  /* por dentro */
+  .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 12px; }
+  .diag-grid .stat b.warn { color: var(--orange); }
+  .diag-grid .stat b.bad { color: var(--red); }
+
+  /* ---------- guía de «pieza en la mano» */
+  #guia { position: fixed; inset: 52px 0 0 0; z-index: 4; display: flex; flex-direction: column; align-items: center; color: #f5f5f7;
+    background: radial-gradient(120% 90% at 50% 35%, #1c2230 0%, #07090d 70%); animation: aparece .35s ease-out; }
   #guia[hidden] { display: none; }
   @keyframes aparece { from { opacity: 0; transform: scale(.985); } }
   #guia-3d { flex: 1; width: 100%; min-height: 0; position: relative; }
   #guia-3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #guia-pie { text-align: center; padding: 0 24px 40px; }
-  #guia-titulo { font-size: clamp(30px, 5vw, 56px); font-weight: 700; letter-spacing: -.02em; transition: color .3s; }
-  #guia-sub { font-size: 18px; color: #a1a1a6; margin-top: 8px; }
+  #guia-titulo { font-size: clamp(30px, 5vw, 56px); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; transition: color .3s; }
+  #guia-sub { font-size: 18px; color: #a1a1a6; margin-top: 10px; }
   #guia-anillo { position: absolute; top: 24px; right: 28px; width: 112px; height: 112px; }
   #guia-anillo circle { fill: none; stroke-width: 9; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
   #guia-anillo .fondo { stroke: rgba(255,255,255,.1); }
-  #guia-arco { stroke: #30d158; stroke-dasharray: 301.6; stroke-dashoffset: 301.6; transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
+  #guia-arco { stroke: var(--green); stroke-dasharray: 301.6; stroke-dashoffset: 301.6; transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
   #guia-anillo text { fill: #f5f5f7; font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  #guia-cerrar { position: absolute; top: 24px; left: 28px; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
-          background: rgba(255,255,255,.1); color: #f5f5f7; font: 600 14px inherit; backdrop-filter: blur(20px); }
-  #guia.bien #guia-titulo { color: #30d158; }
-  #guia.mal #guia-titulo { color: #ff9f0a; }
-  #live-btn::before { content: "●"; margin-right: 6px; color: #8a93a0; }
-  #live-btn.grabando::before { color: #ff453a; animation: late 1.2s infinite; }
-  @keyframes late { 50% { opacity: .25; } }
-  #viewing { top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
-  #viewing.ennube { top: 130px; left: auto; right: 16px; transform: none; white-space: nowrap; }
-  button.btn.on { border-color: var(--accent); color: var(--accent); }
-  #hint { top: 16px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100% - 32px)); padding: 8px 14px; color: var(--accent); text-align: center; z-index: 5; }
+  #guia-cerrar { position: absolute; top: 24px; left: 28px; min-height: 36px; padding: 8px 18px; font-size: 14px; font-weight: 600; }
+  #guia.bien #guia-titulo { color: var(--green); }
+  #guia.mal #guia-titulo { color: var(--orange); }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  @media (prefers-reduced-transparency: reduce) { header, .panel, #inicio .tarjeta, .menu-list { background: var(--surface); backdrop-filter: none; } }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <header>
-  <h1><img src="/web/icono.png" alt="">Levantamiento 3D</h1>
+  <h1><img src="/web/icono.png" alt=""><span>Levantamiento 3D</span></h1>
   <nav role="tablist">
     <button role="tab" aria-selected="true" data-tab="visor" type="button">Visor</button>
     <button role="tab" aria-selected="false" data-tab="escaneos" type="button">Escaneos</button>
@@ -162,56 +292,76 @@
       <circle class="fondo" cx="56" cy="56" r="48"/><circle id="guia-arco" cx="56" cy="56" r="48"/>
       <text x="56" y="65" text-anchor="middle" id="guia-pct">0%</text>
     </svg>
-    <button id="guia-cerrar" type="button">Ver modelo</button>
+    <button id="guia-cerrar" class="btn" type="button">Ver modelo</button>
   </div>
-  <div id="progress" class="panel" hidden></div>
-  <div id="stats" class="panel">
-    <div class="stat"><b id="frames">0</b><span>cuadros</span></div>
-    <div class="stat"><b id="kf">0</b><span>fotos clave</span></div>
-    <div class="stat"><b id="tris">0</b><span>triángulos en vivo</span></div>
+  <div id="inicio" hidden>
+    <div class="tarjeta">
+      <svg class="dibujo" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="16" y="10" width="26" height="52" rx="7"/><path d="M25 16h8"/>
+        <path d="M49 27c3 2.5 4.5 5.5 4.5 9s-1.500 6.5-4.5 9"/><path d="M55 20c5.500 4 8.500 9.500 8.500 16s-3 12-8.500 16" opacity=".55"/>
+      </svg>
+      <h2>Conecta tu iPhone</h2>
+      <p>Abre Levanta y empieza a escanear: aquí verás cómo se va formando.</p>
+      <div class="direccion">
+        <div><span>Dirección de esta PC</span><b id="inicio-addr">…</b></div>
+        <button class="btn mini" id="copiar-addr" type="button">Copiar</button>
+      </div>
+      <p id="inicio-zona" hidden></p>
+      <p class="nota">En el iPhone deja elegido «Procesar en la PC», en el mismo Wi‑Fi o con «Compartir Internet» por cable. Si no encuentra la PC sola, escribe esta dirección en sus Ajustes.</p>
+    </div>
   </div>
-  <div id="viewbtns" class="panel">
-    <button class="btn" id="live-btn" type="button">En vivo</button>
+  <div id="col-izq">
+    <div id="stats" class="panel" hidden>
+      <div class="stat"><b id="frames">0</b><span>Cuadros</span></div>
+      <div class="stat"><b id="kf">0</b><span>Fotos clave</span></div>
+      <div class="stat"><b id="tris">0</b><span>Triángulos</span></div>
+    </div>
+    <div id="progress" class="panel" hidden></div>
+  </div>
+  <div id="viewbtns" class="panel" role="toolbar" aria-label="Vista">
+    <button class="btn" id="live-btn" type="button"><span class="punto"></span>En vivo</button>
     <button class="btn" id="guia-btn" type="button" hidden>Guía</button>
-    <button class="btn primary" id="review-btn" type="button">Revisar 3D</button>
-    <button class="btn" id="measure-btn" type="button" hidden>Medir</button>
-    <button class="btn" id="fit" type="button">Encuadrar</button>
-    <button class="btn" id="top-view" type="button">Planta</button>
+    <button class="btn primary" id="review-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4.500 7.800L12 12l7.500-4.200M12 12v8.500"/></svg>Revisar 3D</button>
+    <button class="btn" id="measure-btn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="8.500" width="19" height="7" rx="2"/><path d="M6.500 8.800v3M10 8.800v2M13.500 8.800v3M17 8.800v2"/></svg>Medir</button>
+    <button class="btn" id="fit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 00-2 2v3M16 3h3a2 2 0 012 2v3M8 21H5a2 2 0 01-2-2v-3M16 21h3a2 2 0 002-2v-3"/><circle cx="12" cy="12" r="3"/></svg>Encuadrar</button>
+    <button class="btn" id="top-view" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M4 12h10M14 4v16"/></svg>Planta</button>
   </div>
   <div id="viewing" class="panel" hidden><span id="viewing-name"></span>
     <button class="btn primary" id="paso-malla" type="button" hidden>Crear malla</button>
-    <button class="btn primary" id="paso-solido" type="button" hidden>Crear sólido</button>
-    <button class="btn mini" id="look-btn" type="button" hidden>Ver la malla</button>
-    <button class="btn mini" id="close-model" type="button">Cerrar</button>
-    <button class="btn mini" id="back-live" type="button">Volver a en vivo</button></div>
-  <div id="meas" class="panel">
+    <button class="btn" id="paso-solido" type="button" hidden>Crear sólido</button>
+    <button class="btn" id="look-btn" type="button" hidden>Ver la malla</button>
+    <button class="btn" id="back-live" type="button">En vivo</button>
+    <button class="btn" id="close-model" type="button">Cerrar</button></div>
+  <div id="meas" class="panel" hidden>
     <h3>Medidas</h3>
-    <div id="meas-empty" class="muted">Para medir abre <b>Revisar 3D</b> (el modelo ya procesado), pulsa <b>Medir</b> y haz clic en dos puntos. Las medidas hechas en Revisar 3D del iPhone aparecen aquí también.</div>
+    <div id="meas-empty" class="muted">Pulsa <b>Medir</b> y haz clic en dos puntos. Lo que midas en Revisar 3D del iPhone también aparece aquí.</div>
     <div id="meas-scale" class="m-sub" hidden></div>
     <div id="meas-list" style="display:flex;flex-direction:column;gap:8px"></div>
     <div class="row" id="meas-actions" hidden>
       <button class="btn mini" id="meas-clear" type="button">Borrar las mías</button>
-      <button class="btn mini" id="meas-reproc" type="button" hidden>Procesar con esta escala</button>
+      <button class="btn mini primary" id="meas-reproc" type="button" hidden>Procesar con esta escala</button>
     </div>
   </div>
-  <div id="hint" class="panel" hidden></div>
+  <div id="hint" class="panel" role="status" hidden></div>
   <div id="labels"></div>
-  <div id="log" class="panel"></div>
-  <div id="ips" class="panel"><span>Dirección para la app del iPhone</span><b id="addr">…</b><span id="addr2"></span><span id="zona" style="display:block;max-width:340px;margin-top:6px"></span></div>
+  <div id="log" class="panel" tabindex="0" aria-label="Registro"></div>
+  <div id="ips" class="panel"><span class="rotulo">Dirección para el iPhone</span><b id="addr">…</b><span class="extra" id="addr2"></span><span class="extra" id="zona" style="display:block;margin-top:4px"></span></div>
 </section>
 
 <section id="tab-escaneos" class="page" hidden>
   <div class="wrap">
-    <div class="row"><h2>Escaneos</h2>
-      <button class="btn" id="open-root" type="button" style="margin-left:auto">Abrir carpeta</button>
-      <button class="btn" id="refresh-scans" type="button">Actualizar lista</button></div>
+    <div class="titulo"><h2>Escaneos</h2>
+      <button class="btn" id="refresh-scans" type="button">Actualizar</button>
+      <button class="btn" id="open-root" type="button">Abrir carpeta</button></div>
     <div class="card">
-      <div class="row"><div><div class="muted">Carpeta donde se guardan los escaneos</div>
-        <div id="root-dir" style="font-family:var(--mono)"></div></div>
-        <button class="btn primary" id="pick-root" type="button" style="margin-left:auto">Cambiar carpeta…</button></div>
-      <div class="row"><input id="root-input" type="text" placeholder="o escribe la ruta, p. ej. D:\Proyectos\Planta" style="flex:1;min-width:220px;background:#0f1318;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:13px var(--mono)">
-        <button class="btn" id="set-root" type="button">Usar esta ruta</button></div>
-      <div id="root-msg" class="muted"></div>
+      <div class="row" style="flex-wrap:nowrap">
+        <div style="min-width:0;flex:1"><div class="muted">Los escaneos se guardan en</div>
+          <div id="root-dir" class="carpeta-ruta"></div></div>
+        <button class="btn" id="pick-root" type="button">Cambiar carpeta…</button></div>
+      <details class="ruta"><summary>Escribir la ruta a mano</summary>
+        <div class="row"><input id="root-input" type="text" placeholder="D:\Proyectos\Planta" style="flex:1;min-width:220px">
+          <button class="btn" id="set-root" type="button">Usar esta ruta</button></div></details>
+      <div id="root-msg" class="muted" hidden></div>
     </div>
     <div id="scan-list" class="wrap" style="width:100%"></div>
   </div>
@@ -219,25 +369,26 @@
 
 <section id="tab-proceso" class="page" hidden>
   <div class="wrap">
-    <div class="row"><h2>Por dentro</h2>
-      <button class="btn danger btn-cancelar" id="proc-cancel" type="button" style="margin-left:auto" disabled>Cancelar el proceso</button></div>
-    <div class="card">
+    <div class="titulo"><h2>Por dentro</h2>
+      <button class="btn danger btn-cancelar" id="proc-cancel" type="button" disabled hidden>Cancelar el proceso</button></div>
+    <div class="card" id="proc-card">
+      <div class="titulo-vacio">No hay nada procesándose</div>
       <div id="proc-estado" class="muted">Consultando…</div>
       <div id="proc-prog"></div>
     </div>
-    <div class="card">
+    <div class="card" id="proc-metricas" hidden>
       <div class="diag-grid">
-        <div class="stat"><b id="d-cpu">—</b><span>CPU (todos los núcleos)</span></div>
-        <div class="stat"><b id="d-ram">—</b><span>RAM del proceso</span></div>
-        <div class="stat"><b id="d-priv">—</b><span>memoria pedida</span></div>
-        <div class="stat"><b id="d-pf">—</b><span>fallos de página / s</span></div>
-        <div class="stat"><b id="d-libre">—</b><span>RAM libre en la PC</span></div>
-        <div class="stat"><b id="d-procs">—</b><span>procesos trabajando</span></div>
-        <div class="stat"><b id="d-quieto">—</b><span>sin mensajes desde</span></div>
+        <div class="stat"><b id="d-cpu">—</b><span>Procesador (todos los núcleos)</span></div>
+        <div class="stat"><b id="d-ram">—</b><span>Memoria del proceso</span></div>
+        <div class="stat"><b id="d-priv">—</b><span>Memoria pedida</span></div>
+        <div class="stat"><b id="d-pf">—</b><span>Fallos de página por segundo</span></div>
+        <div class="stat"><b id="d-libre">—</b><span>Memoria libre en la PC</span></div>
+        <div class="stat"><b id="d-procs">—</b><span>Procesos trabajando</span></div>
+        <div class="stat"><b id="d-quieto">—</b><span>Sin mensajes desde hace</span></div>
       </div>
     </div>
-    <div class="card">
-      <div class="muted">Salida del proceso en vivo (todo lo que escribe, con hora). Si algo sale mal, aquí se ve en qué iba.</div>
+    <div class="card" id="proc-salida" hidden>
+      <div class="muted">Lo que va escribiendo el proceso, con hora. Si algo sale mal, aquí se ve en qué iba.</div>
       <pre class="log" id="proc-log"></pre>
     </div>
   </div>
@@ -245,11 +396,12 @@
 
 <section id="tab-claude" class="page" hidden>
   <div class="wrap">
-    <h2>Claude</h2>
-    <div class="card">
+    <div class="titulo"><h2>Claude</h2></div>
+    <div class="card" id="claude-card">
+      <div class="titulo-vacio">Sin pruebas todavía</div>
       <div id="claude-estado" class="muted">Consultando…</div>
     </div>
-    <div class="card">
+    <div class="card" id="claude-salida">
       <div class="muted">Registro de la última prueba (se actualiza solo mientras estás en esta pestaña)</div>
       <pre class="log" id="claude-log"></pre>
     </div>
@@ -258,34 +410,33 @@
 
 <section id="tab-actualizaciones" class="page" hidden>
   <div class="wrap">
-    <h2>Actualizaciones</h2>
+    <div class="titulo"><h2>Actualizaciones</h2>
+      <button class="btn" id="check" type="button">Buscar</button></div>
     <div class="card">
-      <div class="row"><div><div class="muted">Programa de la PC</div><div class="ver" id="pc-ver">–</div></div>
-        <div style="margin-left:auto" class="muted" id="pc-new"></div></div>
-      <div class="row"><button class="btn primary" id="upd-pc" type="button" disabled>Actualizar programa</button>
-        <button class="btn" id="check" type="button">Buscar actualizaciones</button></div>
+      <div class="card-head"><div><div class="muted">Programa de la PC</div><div class="ver" id="pc-ver">–</div>
+        <div class="muted" id="pc-new"></div></div>
+        <button class="btn primary" id="upd-pc" type="button" disabled>Actualizar programa</button></div>
     </div>
     <div class="card">
-      <div class="row"><div><div class="muted">App del iPhone (3D)</div><div class="ver" id="app-ver">–</div></div>
-        <div style="margin-left:auto" class="muted" id="app-date"></div></div>
-      <div class="muted">Descarga la versión más reciente en tu carpeta Descargas y abre Sideloadly si está instalado.
+      <div class="card-head"><div><div class="muted">App del iPhone (Levanta)</div><div class="ver" id="app-ver">–</div>
+        <div class="muted" id="app-date"></div></div>
+        <button class="btn" id="dl-app" type="button" disabled>Descargar para el iPhone</button></div>
+      <div class="muted">La app se guarda en tu carpeta Descargas y se abre Sideloadly si está instalado.
         Conecta el iPhone por cable, arrastra el archivo a Sideloadly y pulsa Start.</div>
-      <div class="row"><button class="btn primary" id="dl-app" type="button" disabled>Descargar app del iPhone</button></div>
     </div>
     <div class="card">
-      <div><div class="muted">Instalar desde un archivo</div>
-        <div>Elige <b>actualizacion_pc.zip</b>, <b>Levantamiento3D_Setup.exe</b> o <b>Levanta.ipa</b>. El programa revisa qué es y qué le falta antes de instalar; no necesita internet.</div></div>
+      <div><h3>Instalar desde un archivo</h3>
+        <div class="muted">Elige <b>actualizacion_pc.zip</b>, <b>Levantamiento3D_Setup.exe</b> o <b>Levanta.ipa</b>. El programa revisa qué es y qué le falta antes de instalar; no necesita internet.</div></div>
       <label class="drop" id="drop" for="file-in">Arrastra el archivo aquí o haz clic para elegirlo
         <input id="file-in" type="file" accept=".zip,.exe,.ipa" hidden></label>
       <div id="file-report"></div>
       <div class="row"><button class="btn primary" id="file-install" type="button" hidden>Instalar</button></div>
     </div>
     <div class="card">
-      <div class="muted">App guardada en esta PC para el iPhone</div>
-      <div id="stored-app">Ninguna todavía</div>
-      <div class="row"><button class="btn primary" id="to-iphone" type="button">Instalar en el iPhone</button>
-        <span class="muted">Conecta el iPhone por cable; se abre Sideloadly con la app.</span></div>
-      <div class="muted">Cuando el iPhone se conecte al programa y tenga una versión anterior, la app mostrará un aviso.</div>
+      <div class="card-head"><div><h3>App guardada para el iPhone</h3>
+        <div class="muted" id="stored-app">Ninguna todavía</div></div>
+        <button class="btn" id="to-iphone" type="button">Instalar en el iPhone</button></div>
+      <div class="muted">Conecta el iPhone por cable: se abre Sideloadly con la app. Cuando el iPhone se conecte al programa con una versión anterior, la app le avisará.</div>
     </div>
     <div class="card" hidden>
       <div class="row"><div><div class="muted">Inteligencia artificial (profundidad)</div>
@@ -300,10 +451,11 @@
         <label><input type="checkbox" id="ia-vivo"> Usar IA en la vista en vivo (experimental)</label>
       </div>
     </div>
-    <div id="upd-msg" class="muted"></div>
+    <div id="upd-msg" class="muted" role="status"></div>
     <div class="card">
-      <div class="muted">Cerrar el programa deja de recibir escaneos del iPhone. Para volver a abrirlo usa el acceso directo del escritorio.</div>
-      <div class="row"><button class="btn" id="quit" type="button">Cerrar el programa</button></div>
+      <div class="card-head"><div><h3>Cerrar el programa</h3>
+        <div class="muted">Deja de recibir escaneos del iPhone. Para volver a abrirlo usa el acceso directo del escritorio.</div></div>
+        <button class="btn" id="quit" type="button">Cerrar el programa</button></div>
     </div>
   </div>
 </section>
@@ -317,6 +469,19 @@ import * as GS3D from './web/gaussian-splats-3d.module.js';
 const $ = (id) => document.getElementById(id);
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Levanta': '1' },
                                           body: JSON.stringify(body || {}) }).then(r => r.json());
+
+// ---------- qué se ve en el visor: inicio (nada todavía), en vivo, o un escaneo abierto
+let cuadrosVivo = 0, escaneando = false;
+function pintarInicio() {
+  const vacio = viewing === 'vivo' && !mesh && !(cuadrosVivo > 0) && !escaneando && $('progress').hidden && $('guia').hidden;
+  $('inicio').hidden = !vacio;
+  $('stats').hidden = viewing !== 'vivo' || !(cuadrosVivo > 0);
+  $('fit').hidden = $('top-view').hidden = vacio;
+  $('ips').hidden = vacio;
+}
+function pintarPanelMedidas() {
+  $('meas').hidden = !(measuring || measures.length || (viewing !== 'vivo' && $('meas').style.display !== 'none'));
+}
 
 // ---------- pestañas
 const tabs = document.querySelectorAll('nav button');
@@ -343,6 +508,9 @@ async function loadClaude() {
     else txt = 'Última prueba: "' + t.nombre + '" (escaneo ' + t.carpeta + '). Ya no está corriendo.';
     $('claude-estado').textContent = txt;
     $('claude-log').textContent = (r.registro || []).join('\n') || '(sin registro todavía)';
+    $('claude-salida').hidden = !t && !(r.registro || []).length;
+    $('claude-card').classList.toggle('vacio', !t);
+    if (!t) $('claude-estado').textContent = 'Cuando Claude haga una prueba en esta PC, aquí verás qué está haciendo.';
   } catch (e) {
     $('claude-estado').textContent = 'No se pudo leer el estado de Claude.';
   }
@@ -388,10 +556,15 @@ async function loadProc() {
     const r = await fetch('/api/proceso').then(x => x.json());
     const d = r.diagnostico || {};
     $('proc-estado').textContent = r.procesando
-      ? `Trabajando: ${d.trabajo || 'proceso'} · ${String(r.carpeta || '').replace('RGBD_', '')}${d.pid ? ' · pid ' + d.pid : ''}${r.cancelando ? ' · cancelando…' : ''}`
+      ? `Trabajando: ${d.trabajo || 'proceso'} · ${nombreBonito(String(r.carpeta || '').replace('RGBD_', ''))}${d.pid ? ' · pid ' + d.pid : ''}${r.cancelando ? ' · cancelando…' : ''}`
       : `No hay nada procesándose. Último mensaje: ${r.mensaje || '—'}`;
     $('proc-prog').replaceChildren(...(r.procesando && r.progreso ? [progressView({ ...r.progreso, _at: Date.now() })] : []));
     $('proc-cancel').disabled = !r.procesando || r.cancelando;
+    $('proc-cancel').hidden = !r.procesando;
+    $('proc-metricas').hidden = !r.procesando;
+    $('proc-salida').hidden = !r.procesando && !(r.salida || []).length;
+    $('proc-card').classList.toggle('vacio', !r.procesando);
+    if (!r.procesando) $('proc-estado').textContent = `Último mensaje: ${r.mensaje || '—'}`;
     $('proc-cancel').textContent = r.cancelando ? 'Cancelando…' : textoCancelar(true);
     const set = (id, v, cls) => { const b = $(id); b.textContent = v; b.className = cls || ''; };
     const ramBaja = d.ram_total_mb && d.ram_libre_mb < 0.06 * d.ram_total_mb;
@@ -416,7 +589,7 @@ function stopClaude() { if (claudeTimer) clearInterval(claudeTimer); claudeTimer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0x0e1115);
+renderer.setClearColor(0x151517);
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.01, 200);
@@ -426,7 +599,7 @@ controls.enableDamping = true;
 let manoActual, vistaTocada = false;
 controls.addEventListener('start', () => { vistaTocada = true; });
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.1));
-const grid = new THREE.GridHelper(10, 20, 0x2a313b, 0x1b2027);
+const grid = new THREE.GridHelper(10, 20, 0x3a3a3e, 0x242427);
 scene.add(grid);
 let mesh = null, firstMesh = true;
 let model = null;            // escaneo procesado abierto (GLB)
@@ -484,6 +657,7 @@ function onMesh(h, buf, off) {
   // «pieza en la mano»: es chica y va creciendo; se encuadra sola hasta que muevas la vista con el ratón
   if (h.mano !== manoActual) { manoActual = h.mano; vistaTocada = false; grid.visible = !h.mano; }
   if (h.mano && !vistaTocada && viewing === 'vivo') fit();
+  pintarInicio();
 }
 
 let lastMsg = '';
@@ -573,6 +747,7 @@ function irEnVivo(nuevo) {
   vistaTocada = false;
   if (mesh) { mesh.visible = true; fit(); }
   guia.ocultar(false);
+  pintarInicio();
 }
 $('live-btn').onclick = () => { irEnVivo(false); if (socket) socket.close(); };    // reconectar reenvía lo último
 function onStatus(s) {
@@ -585,7 +760,7 @@ function onStatus(s) {
   guia.datos(s.guia || null);
   // la nube recién hecha se abre sola
   if (s.listo && s.listo.t !== listoVisto) {
-    const nombre = s.listo.carpeta.replace('RGBD_', '');
+    const nombre = nombreBonito(s.listo.carpeta.replace('RGBD_', ''));
     if (listoVisto !== null && s.listo.tipo === 'nube') openCloud(s.listo.carpeta, nombre);
     // la malla pedida desde la nube se abre en su lugar
     else if (listoVisto !== null && s.listo.tipo === 'malla' && viewing === s.listo.carpeta) openScan(s.listo.carpeta, nombre);
@@ -596,6 +771,8 @@ function onStatus(s) {
   if (s.mensaje && s.mensaje !== lastMsg) { log(s.mensaje); lastMsg = s.mensaje; }
   diag = s.procesando ? (s.diagnostico || null) : null;
   onProgress(s.progreso ? { ...s.progreso, cosa: s.cosa } : null, !!s.procesando);
+  cuadrosVivo = s.cuadros; escaneando = !!s.escaneando;
+  pintarInicio();
 }
 
 // ---------- avance de "crear el modelo 3D"
@@ -614,7 +791,7 @@ function progressView(p) {
         transcurrido_s: p.transcurrido_s == null ? null : p.transcurrido_s + passed };
   const pct = Math.floor(p.fraccion * 100);
   const time = done ? `tardó ${mins(p.transcurrido_s) || '—'}`
-    : (p.restante_s != null ? `faltan ~${mins(p.restante_s)}` : 'calculando el tiempo…');
+    : (p.restante_s == null ? 'calculando el tiempo…' : p.restante_s < 60 ? 'falta menos de 1 min' : `faltan ~${mins(p.restante_s)}`);
   const lleva = !done && p.transcurrido_s != null ? ` · lleva ${mins(p.transcurrido_s)}` : '';
   const box = el('div', { className: 'prog' + (done ? ' done' : '') },
     el('div', { className: 'prog-head' },
@@ -649,7 +826,7 @@ function onProgress(p, processing) {
   if (!p || processing) doneAt = null;
   if (p && (processing || recent)) {
     panel.hidden = false;
-    panel.replaceChildren(el('div', { className: 'muted', textContent: `${p.fase === 'foto' ? 'Vista foto-realista' : 'Creando ' + (p.cosa || 'el modelo 3D')} · ${p.carpeta.replace('RGBD_', '')}` }), progressView(p));
+    panel.replaceChildren(el('div', { className: 'muted', textContent: `${p.fase === 'foto' ? 'Vista foto-realista' : 'Creando ' + (p.cosa || 'el modelo 3D')} · ${nombreBonito(p.carpeta.replace('RGBD_', ''))}` }), progressView(p));
   } else panel.hidden = true;
   for (const slot of document.querySelectorAll('.prog-slot')) {
     if (p && slot.dataset.carpeta === p.carpeta) slot.replaceChildren(progressView(p));
@@ -684,17 +861,27 @@ function leerEstado() {
   fetch('/estado').then(r => r.json()).then(s => {
   const ips = s.ips || [];
   $('addr').textContent = ips.length ? `${ips[0]}:${s.puerto}` : 'sin red';
+  const red = () => { $('inicio-addr').textContent = $('addr').textContent; };
+  red();
   $('addr2').textContent = ips.slice(1).map(ip => `${ip}:${s.puerto}`).join('  ·  ');
   if (s.zona) {
     $('zona').textContent = s.zona.activa
       ? `Red propia de la PC: «${s.zona.nombre}» · contraseña «${s.zona.clave}»` + (s.zona.clientes ? ' · iPhone conectado' : ' · conecta el iPhone a esta red')
       : s.zona.mensaje;
-    if (s.zona.activa) $('addr').textContent = `${s.zona.ip}:${s.puerto}`;
+    if (s.zona.activa) { $('addr').textContent = `${s.zona.ip}:${s.puerto}`; red(); }
+    $('inicio-zona').hidden = !s.zona.activa;
+    $('inicio-zona').textContent = s.zona.activa ? `Red propia de la PC: «${s.zona.nombre}» · contraseña «${s.zona.clave}»` : '';
   }
 }).catch(() => {});
 }
 leerEstado();
 setInterval(leerEstado, 15000);
+$('copiar-addr').onclick = async () => {
+  const b = $('copiar-addr');
+  try { await navigator.clipboard.writeText($('inicio-addr').textContent); b.textContent = 'Copiada ✓'; }
+  catch (e) { b.textContent = 'Cópiala a mano'; }
+  setTimeout(() => { b.textContent = 'Copiar'; }, 2500);
+};
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -719,7 +906,7 @@ $('measure-btn').onclick = () => {
   measuring = !measuring; pending = null;
   $('measure-btn').classList.toggle('on', measuring);
   setHint(measuring ? 'Clic en el primer punto (Esc para cancelar)' : '');
-  drawMeasures();
+  drawMeasures(); pintarPanelMedidas();
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && measuring) { pending = null; setHint('Clic en el primer punto'); drawMeasures(); } });
 
@@ -750,22 +937,34 @@ function onPhoneMeasures(list) {
 }
 
 const labelEls = new Map();
+const marcas = {};                       // texturas de los puntos (blanco con aro del color del origen)
+function marca(aro) {
+  if (aro in marcas) return marcas[aro];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext && c.getContext('2d');
+  if (!x) return (marcas[aro] = null);
+  x.beginPath(); x.arc(32, 32, 25, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill();
+  x.lineWidth = 9; x.strokeStyle = aro; x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (marcas[aro] = t);
+}
 function drawMeasures() {
+  for (const o of mGroup.children || []) { if (o.isLine) o.geometry.dispose(); if (o.material) o.material.dispose(); }
   mGroup.clear();
-  const s = bounds();
-  const r = s ? Math.max(0.004, s.sphere.radius * 0.004) : 0.006;
-  const dot = (p, color) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color, depthTest: false }));
-    m.position.fromArray(p); m.renderOrder = 10; mGroup.add(m);
+  const dot = (p, aro) => {
+    const t = marca(aro);
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, color: 0xffffff, sizeAttenuation: false, depthTest: false, transparent: true }));
+    const k = 2 * 14 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / innerHeight;      // 14 px en pantalla
+    m.scale.set(k, k, 1); m.position.fromArray(p); m.renderOrder = 11; mGroup.add(m);
   };
   for (const m of measures) {
-    const color = m.origen === 'iphone' ? 0x5ab0ff : 0xf5a524;
+    const aro = m.origen === 'iphone' ? '#0a84ff' : '#f5a821';
     const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...m.a), new THREE.Vector3(...m.b)]);
-    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
     line.renderOrder = 10; mGroup.add(line);
-    dot(m.a, color); dot(m.b, color);
+    dot(m.a, aro); dot(m.b, aro);
   }
-  if (pending) dot(pending, 0xffffff);
+  if (pending) dot(pending, '#f5a821');
   // etiquetas
   const keep = new Set();
   for (const m of measures) {
@@ -798,6 +997,7 @@ function renderList() {
   $('meas-scale').hidden = !porCorregir;
   $('meas-scale').textContent = `Escala calibrada: ×${k.toFixed(5)} (${((k - 1) * 1000).toFixed(1)} mm por metro)`;
   $('meas-reproc').hidden = !(porCorregir && viewing !== 'vivo');
+  pintarPanelMedidas();
   for (const m of measures) {
     const d = dist3(m.a, m.b) * k;
     // ejes como en los archivos de SolidWorks/Navisworks (Z hacia arriba): X = x, Y = -z, Z = y del modelo
@@ -900,6 +1100,7 @@ async function openCloud(carpeta, nombre) {
   $('viewing').hidden = false; $('viewing').classList.add('ennube'); $('meas').style.display = 'none'; $('viewing-name').textContent = `Nube de puntos · ${nombre}`;
   $('measure-btn').hidden = true; $('review-btn').hidden = true;
   $('paso-malla').hidden = $('paso-solido').hidden = false;
+  pintarInicio(); pintarPanelMedidas();
   fit(); setHint('Si la nube se ve bien, elige «Crear malla» o «Crear sólido».');
 }
 $('paso-malla').onclick = () => crearDesde(nubeAbierta, 'malla', $('paso-malla'));
@@ -926,11 +1127,11 @@ async function openScan(carpeta, nombre, aviso) {
     viewing = carpeta;
     loadPhotoView(carpeta);
     if (mesh) mesh.visible = false;
-    $('viewing').hidden = false; $('viewing-name').textContent = `Revisar 3D · ${nombre}`;
+    $('viewing').hidden = false; $('viewing-name').textContent = nombre;
     $('measure-btn').hidden = false; $('review-btn').hidden = true;
     const d = await fetch('/api/medidas/' + encodeURIComponent(carpeta)).then(r => r.json()).catch(() => ({ medidas: [] }));
     measures = d.medidas || [];
-    renderList(); drawMeasures(); fit(); setHint(aviso || (measuring ? 'Clic en el primer punto' : ''));
+    renderList(); drawMeasures(); pintarInicio(); fit(); setHint(aviso || (measuring ? 'Clic en el primer punto' : ''));
   }, undefined, () => setHint('No se pudo abrir el modelo de este escaneo.'));
 }
 // ---------- vista foto-realista (Gaussian Splatting): se ve como las fotos; se mide sobre la malla
@@ -975,9 +1176,10 @@ $('back-live').onclick = () => {
   measuring = false; pending = null; $('measure-btn').classList.remove('on'); setHint('');
   $('measure-btn').hidden = true; $('review-btn').hidden = false;
   measures = measures.filter(m => m.origen === 'iphone');
-  renderList(); drawMeasures(); fit();
+  renderList(); drawMeasures(); pintarInicio(); fit();
 };
 renderList();
+pintarInicio();
 
 // Cerrar el modelo abierto y volver a la lista de escaneos para abrir otro
 $('close-model').onclick = () => { $('back-live').onclick(); show('escaneos'); };
@@ -987,7 +1189,7 @@ $('review-btn').onclick = async () => {
   try {
     const d = await fetch('/api/escaneos').then(r => r.json());
     const s = (d.escaneos || []).find(x => !x.en_curso && x.archivos.some(f => f.nombre.endsWith('.fbx')));
-    if (s) openScan(s.carpeta, s.nombre);
+    if (s) openScan(s.carpeta, nombreBonito(s.nombre));
     else setHint('Todavía no hay un escaneo procesado. Termina un escaneo en el iPhone (Terminar en la PC) y espera a que se procese.');
   } catch (e) { setHint('No se pudo leer la carpeta de escaneos.'); }
 };
@@ -999,31 +1201,66 @@ function el(tag, props = {}, ...kids) {
   for (const k of kids) e.append(k);
   return e;
 }
+// nombres como en el iPhone: «Escaneo del 31 dic, 12:08» en vez de la carpeta con fecha y hora
+const fechaCorta = (d, conAnio) => d.toLocaleString('es-MX',
+  { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(conAnio ? { year: 'numeric' } : {}) });
+function nombreBonito(nombre) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})(?:-\d{2})?(.*)$/.exec(nombre || '');
+  if (!m) return nombre || '';
+  const resto = m[6].replace(/^[_-]+/, '').replace(/_/g, ' ');
+  return `Escaneo del ${fechaCorta(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]))}${resto ? ` · ${resto}` : ''}`;
+}
+const trazo = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}${extra}</svg>`;
+const ICONO = {
+  cubo: trazo('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4.5 7.8L12 12l7.5-4.2M12 12v8.5"/>'),
+  nube: trazo('', ['5 14', '8 9', '12 6', '16 9', '19 13', '9 15', '13 12', '12 18', '16 16'].map(p => {
+    const [x, y] = p.split(' '); return `<circle cx="${x}" cy="${y}" r="1.1" fill="currentColor" stroke="none"/>`;
+  }).join('')),
+  reloj: trazo('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  aviso: trazo('<path d="M12 4l9 15.5H3z"/><path d="M12 10v4.2M12 17h.01"/>'),
+  mas: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+};
+function menu(...items) {
+  const lista = el('div', { className: 'menu-list' });
+  for (const it of items) {
+    if (!it) continue;
+    if (it.tagName === 'BUTTON') it.className = it.classList.contains('danger') ? 'danger' : '';
+    lista.append(it);
+  }
+  const resumen = el('summary', { innerHTML: ICONO.mas, title: 'Más opciones' });
+  resumen.setAttribute('aria-label', 'Más opciones');
+  return el('details', { className: 'menu' }, resumen, lista);
+}
+const cerrarMenus = (salvo) => { for (const m of document.querySelectorAll('details.menu[open]')) if (m !== salvo) m.open = false; };
+addEventListener('click', (e) => cerrarMenus(e.target.closest ? e.target.closest('details.menu') : null));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenus(null); });
+
 async function loadScans() {
   const list = $('scan-list');
-  list.replaceChildren(el('div', { className: 'muted', textContent: 'Cargando…' }));
+  if (!list.childElementCount) list.replaceChildren(el('div', { className: 'muted', textContent: 'Cargando…' }));
   try {
     const d = await fetch('/api/escaneos').then(r => r.json());
     $('root-dir').textContent = d.carpeta;
     list.replaceChildren();
     if (!d.escaneos.length) {
-      list.append(el('div', { className: 'card' }, el('div', { className: 'muted',
-        textContent: 'Todavía no hay escaneos. En la app del iPhone activa Ajustes › Procesar en la PC › Enviar a la PC y empieza a escanear.' })));
+      list.append(el('div', { className: 'card' }, el('h3', { textContent: 'Todavía no hay escaneos' }),
+        el('div', { className: 'muted', textContent: 'En la app del iPhone deja elegido «Procesar en la PC» y empieza a escanear. Aparecerán aquí.' })));
       return;
     }
     for (const s of d.escaneos) {
       const has = (n) => s.archivos.some(f => f.nombre === n);
       const ruta = (n) => `${s.carpeta}/resultado/${n}`;
-      const pills = el('div', { className: 'row' });
-      pills.append(el('span', { className: 'pill', textContent: `${s.cuadros} cuadros` }));
+      const titulo = nombreBonito(s.nombre);
       const body = el('div', { className: 'scan-body' });
-      const actions = el('div', { className: 'row' });
+      const actions = el('div', { className: 'row scan-actions' });
+      const extras = [];                         // lo que va en el menú «…»
+      let estado = ['', ''], icono = ICONO.cubo, listo = false;
 
       // si hay avance guardado (se canceló o falló a la mitad), el botón continúa desde ahí en vez de empezar de cero
-      const crear = (texto, forzar, desdeCero) => {
+      const crear = (texto, forzar, desdeCero, secundario) => {
         const sigue = s.avance && !desdeCero;
         if (sigue) texto = 'Continuar donde se quedó';
-        const b = el('button', { className: desdeCero ? 'btn' : 'btn primary', type: 'button', textContent: texto });
+        const b = el('button', { className: desdeCero || secundario ? 'btn' : 'btn primary', type: 'button', textContent: texto });
         b.onclick = async () => {
           b.disabled = true; b.textContent = sigue ? 'Continuando…' : 'Creando el modelo…';
           const r = await post('/api/reprocesar', { carpeta: s.carpeta, forzar: !!forzar, desde_cero: !!desdeCero });
@@ -1032,100 +1269,87 @@ async function loadScans() {
         };
         return b;
       };
+      const boton = (texto, accion, clase = 'btn') => {
+        const b = el('button', { className: clase, type: 'button', textContent: texto });
+        b.onclick = accion;
+        return b;
+      };
 
       if (s.descartado) {
-        pills.append(el('span', { className: 'pill', textContent: 'descartado' }));
+        estado = ['', 'Descartado']; icono = ICONO.reloj;
       } else if (s.procesando && !(s.fase === 'foto' && s.con_modelo)) {
-        pills.append(el('span', { className: 'pill warn', textContent: 'creando el modelo 3D…' }));
+        estado = ['warn', `Creando ${(progress && progress.carpeta === s.carpeta && progress.cosa) || 'el modelo 3D'}…`]; icono = ICONO.reloj;
         const slot = el('div', { className: 'prog-slot' });
         slot.dataset.carpeta = s.carpeta;
         if (progress && progress.carpeta === s.carpeta) slot.append(progressView(progress));
         else slot.append(el('div', { className: 'muted', textContent: 'Empezando…' }));
         body.append(slot);
       } else if (s.en_curso && s.iphone_conectado) {
-        pills.append(el('span', { className: 'pill warn', textContent: 'escaneando' }));
-        body.append(el('div', { className: 'muted', textContent: 'Cuando termines, en el iPhone toca "Terminar y procesar en la PC". Si la app del iPhone se cerró y aquí sigue como "escaneando", usa el botón: se crea el modelo con lo que ya llegó.' }));
+        estado = ['warn', 'Escaneando']; icono = ICONO.nube;
+        body.append(el('div', { className: 'muted', textContent: 'Cuando termines, en el iPhone toca «Terminar y procesar en la PC». Si la app del iPhone se cerró y aquí sigue como «Escaneando», usa el botón: se crea el modelo con lo que ya llegó.' }));
         actions.append(crear('La app se cerró: terminar y crear el modelo 3D', true));
       } else if (s.en_curso) {
-        pills.append(el('span', { className: 'pill warn', textContent: 'sin terminar' }));
+        estado = ['warn', 'Sin terminar']; icono = ICONO.reloj;
         body.append(el('div', { className: 'muted', textContent: 'El iPhone se desconectó antes de terminar. Lo recibido está guardado: puedes crear el modelo con eso.' }));
         actions.append(crear('Terminar y crear el modelo 3D'));
       } else if (!s.con_modelo && s.error) {
-        pills.append(el('span', { className: 'pill warn', textContent: 'no se pudo crear el modelo' }));
+        estado = ['warn', 'No se pudo crear el modelo']; icono = ICONO.aviso;
         body.append(el('div', { className: 'muted', textContent: `Motivo: ${s.error}` }));
         actions.append(crear('Intentar de nuevo'));
         if (s.avance) {
           body.append(el('div', { className: 'muted', textContent: `Avance guardado: ${s.avance.texto} (${s.avance.hora}). Al continuar no se repite lo ya hecho.` }));
-          actions.append(crear('Empezar de cero', false, true));
+          extras.push(crear('Empezar de cero', false, true));
         }
-        const det = el('button', { className: 'btn', type: 'button', textContent: 'Ver detalle' });
-        det.onclick = () => post('/api/abrir', { ruta: ruta('error.txt') });
-        actions.append(det);
+        actions.append(boton('Ver detalle', () => post('/api/abrir', { ruta: ruta('error.txt') })));
       } else if (!s.con_modelo && has('nube.ply')) {
-        pills.append(el('span', { className: 'pill ok', textContent: 'nube de puntos lista' }));
+        estado = ['ok', 'Nube de puntos lista']; icono = ICONO.nube;
         body.append(el('div', { className: 'muted', textContent: 'Revisa la nube. Si está bien, crea la malla (modelo con fotos) o el sólido (STEP).' }));
-        const ver = el('button', { className: 'btn primary', type: 'button', textContent: 'Ver nube' });
-        ver.onclick = () => openCloud(s.carpeta, s.nombre);
-        const solido = el('button', { className: 'btn', type: 'button', textContent: 'Crear sólido' });
-        solido.onclick = () => crearDesde(s.carpeta, 'solido', solido);
-        actions.append(ver, crear('Crear malla'), solido);
+        actions.append(boton('Ver nube', () => openCloud(s.carpeta, titulo), 'btn primary'));
+        actions.append(crear('Crear malla', false, false, true));
+        const solido = boton('Crear sólido', () => crearDesde(s.carpeta, 'solido', solido));
+        actions.append(solido);
       } else if (!s.con_modelo) {
-        pills.append(el('span', { className: 'pill warn', textContent: s.procesado ? 'el modelo no se terminó' : 'falta crear el modelo' }));
-        body.append(el('div', { className: 'muted', textContent: 'Aquí solo están las fotos y medidas del iPhone. "Crear modelo 3D" las convierte en el modelo con fotos para Navisworks (tarda unos minutos y verás el avance).' }));
+        estado = ['warn', s.procesado ? 'El modelo no se terminó' : 'Falta crear el modelo']; icono = ICONO.reloj;
+        body.append(el('div', { className: 'muted', textContent: 'Aquí están las fotos y medidas del iPhone. «Crear modelo 3D» las convierte en el modelo con fotos para Navisworks (tarda unos minutos y verás el avance).' }));
         actions.append(crear('Crear modelo 3D'));
         if (s.avance) {
           body.append(el('div', { className: 'muted', textContent: `Avance guardado: ${s.avance.texto} (${s.avance.hora}). Al continuar no se repite lo ya hecho.` }));
-          actions.append(crear('Empezar de cero', false, true));
+          extras.push(crear('Empezar de cero', false, true));
         }
       } else {
-        pills.append(el('span', { className: 'pill ok', textContent: 'modelo listo' }));
-        const fileRow = (titulo, nota, nombre, etiqueta) => {
+        estado = ['ok', 'Modelo listo']; listo = true;
+        const fileRow = (tituloArchivo, nota, nombre, etiqueta) => {
           if (!has(nombre)) return null;
           const f = s.archivos.find(x => x.nombre === nombre);
-          const enVisor = nombre.endsWith('.fbx');      // el programa prepara el modelo para el visor desde el FBX
-          const abrir = el('button', { className: 'btn mini', type: 'button', textContent: enVisor ? 'Abrir en el visor' : 'Abrir' });
-          abrir.onclick = enVisor ? () => openScan(s.carpeta, s.nombre) : () => post('/api/abrir', { ruta: ruta(nombre) });
-          const ver = el('button', { className: 'btn mini', type: 'button', textContent: 'Mostrar en carpeta' });
-          ver.onclick = () => post('/api/abrir', { ruta: ruta(nombre), mostrar: true });
+          const botones = el('div', { className: 'row' });
+          if (!nombre.endsWith('.fbx')) botones.append(boton('Abrir', () => post('/api/abrir', { ruta: ruta(nombre) }), 'btn mini'));
+          botones.append(boton('Mostrar en carpeta', () => post('/api/abrir', { ruta: ruta(nombre), mostrar: true }), 'btn mini'));
           return el('div', { className: 'file-row' },
-            el('div', {}, el('div', { className: 'file-title', textContent: titulo }),
-              el('div', { className: 'muted', textContent: `${nota} · ${etiqueta || nombre} · ${f.mb} MB` })),
-            el('div', { className: 'row' }, abrir, ver));
-        };
-        const grupo = (titulo, ...rows) => {
-          rows = rows.filter(Boolean);
-          if (rows.length) body.append(el('div', { className: 'file-group' }, el('h4', { textContent: titulo }), ...rows));
+            el('div', {}, el('div', { className: 'file-title', textContent: tituloArchivo }),
+              el('div', { className: 'muted', textContent: `${nota} · ${etiqueta || nombre} · ${f.mb} MB` })), botones);
         };
         // solo los dos archivos que se usan
-        grupo('Navisworks (interferencias)',
-          fileRow('Modelo con fotos (FBX)', 'con colores y texturas; sirve en Clash Detective; en milímetros. Déjalo junto a sus imágenes textura_*.jpg', 'obj/modelo_navisworks.fbx', 'modelo_navisworks.fbx'));
-        grupo('SolidWorks', fileRow('Sólido STEP', 'caras planas; en milímetros', 'solido.step'));
-        if (has('nube.ply')) {
-          const vn = el('button', { className: 'btn', type: 'button', textContent: 'Ver nube' });
-          vn.onclick = () => openCloud(s.carpeta, s.nombre);
-          actions.append(vn);
-        }
-        const solido = el('button', { className: 'btn', type: 'button', textContent: has('solido.step') ? 'Crear el sólido de nuevo' : 'Crear sólido' });
-        solido.onclick = () => crearDesde(s.carpeta, 'solido', solido);
-        actions.append(solido);
-        if (has('modelo_texturizado.glb')) {
-          const v3 = el('button', { className: 'btn primary', type: 'button', textContent: 'Revisar 3D y medir' });
-          v3.onclick = () => openScan(s.carpeta, s.nombre);
-          actions.append(v3);
-        }
-        const rp = el('button', { className: 'btn', type: 'button', textContent: 'Crear el modelo de nuevo' });
-        rp.title = 'Vuelve a calcular el modelo con lo que mandó el iPhone';
-        rp.onclick = async () => {
+        const filas = [
+          fileRow('Navisworks (interferencias)', 'Modelo con fotos, en mm; déjalo junto a sus textura_*.jpg', 'obj/modelo_navisworks.fbx', 'modelo_navisworks.fbx'),
+          fileRow('SolidWorks', 'Sólido STEP de caras planas, en mm', 'solido.step'),
+        ].filter(Boolean);
+        if (filas.length) body.append(el('div', { className: 'files-box' }, ...filas));
+        if (has('obj/modelo_navisworks.fbx') || has('modelo_texturizado.glb'))
+          actions.append(boton('Revisar en 3D y medir', () => openScan(s.carpeta, titulo), 'btn primary'));
+        if (has('nube.ply')) actions.append(boton('Ver nube', () => openCloud(s.carpeta, titulo)));
+        const solido = boton(has('solido.step') ? 'Crear el sólido de nuevo' : 'Crear sólido', () => crearDesde(s.carpeta, 'solido', solido));
+        extras.push(solido);
+        const rp = boton('Crear el modelo de nuevo', async () => {
           const r = await post('/api/reprocesar', { carpeta: s.carpeta });
           rp.textContent = r.ok ? 'Creando… (unos minutos)' : r.mensaje; rp.disabled = true;
-        };
-        actions.append(rp);
+        });
+        rp.title = 'Vuelve a calcular el modelo con lo que mandó el iPhone';
+        extras.push(rp);
       }
-      const open = el('button', { className: 'btn', type: 'button', textContent: 'Abrir carpeta' });
-      open.onclick = () => post('/api/abrir', { ruta: s.carpeta });
-      actions.append(open);
+
+      extras.push(boton('Abrir carpeta', () => post('/api/abrir', { ruta: s.carpeta })));
       // registro propio de este escaneo (etapas y tiempos), listo para pegarlo donde se necesite
-      const reg = el('button', { className: 'btn', type: 'button', textContent: 'Copiar registro' });
+      const reg = el('button', { type: 'button', textContent: 'Copiar registro' });
       reg.title = 'Copia el registro de este escaneo (etapas y tiempos de la creación del modelo)';
       reg.onclick = async () => {
         const normal = () => { reg.textContent = 'Copiar registro'; };
@@ -1145,39 +1369,56 @@ async function loadScans() {
         } catch (e) { reg.textContent = 'No se pudo leer el registro'; }
         setTimeout(normal, 3000);
       };
-      actions.append(reg);
+      extras.push(reg);
       // borrar el escaneo completo (confirmación dentro de la tarjeta; va a la Papelera de reciclaje)
+      let ask = null;
       if (!(s.en_curso && s.iphone_conectado) && !s.procesando) {
-        const del = el('button', { className: 'btn danger', type: 'button', textContent: 'Borrar escaneo' });
-        const ask = el('div', { className: 'confirm-del', hidden: true },
+        ask = el('div', { className: 'confirm-del', hidden: true },
           el('span', { textContent: 'Se borra todo el escaneo (fotos, modelo y archivos). Va a la Papelera de reciclaje.' }));
         const yes = el('button', { className: 'btn danger', type: 'button', textContent: 'Sí, borrar' });
         const no = el('button', { className: 'btn', type: 'button', textContent: 'Cancelar' });
         ask.append(el('div', { className: 'row' }, yes, no));
-        del.onclick = () => { ask.hidden = false; del.hidden = true; };
-        no.onclick = () => { ask.hidden = true; del.hidden = false; };
+        const del = el('button', { className: 'danger', type: 'button', textContent: 'Borrar escaneo' });
+        del.onclick = () => { ask.hidden = false; cerrarMenus(null); ask.scrollIntoView?.({ block: 'nearest' }); };
+        no.onclick = () => { ask.hidden = true; };
         yes.onclick = async () => {
           yes.disabled = no.disabled = true; yes.textContent = 'Borrando…';
           const r = await post('/api/borrar', { carpeta: s.carpeta });
           if (r.ok) loadScans();
           else { ask.replaceChildren(el('span', { textContent: r.mensaje })); setTimeout(loadScans, 4000); }
         };
-        actions.append(del);
-        body.append(ask);
+        extras.push(el('hr'), del);
       }
-      list.append(el('div', { className: 'card' },
-        el('div', { className: 'row' }, el('span', { className: 'scan-title', textContent: s.nombre }),
-          el('span', { className: 'muted', textContent: s.fecha })), pills, body, actions));
+
+      const thumb = el('div', { className: 'thumb' + (listo ? ' ok' : ''), innerHTML: icono });
+      if (s.miniatura) {
+        const img = el('img', { alt: '' });
+        img.onload = () => thumb.replaceChildren(img);
+        img.src = '/telefono/miniatura/' + encodeURIComponent(s.carpeta);
+      }
+      const esFecha = titulo !== s.nombre;
+      const fecha = new Date(String(s.fecha).replace(' ', 'T'));
+      const meta = el('div', { className: 'scan-meta' });
+      if (!esFecha && !isNaN(fecha)) meta.append(el('span', { textContent: fechaCorta(fecha, true) }));
+      if (s.cuadros) meta.append(el('span', { textContent: `${s.cuadros.toLocaleString('es-MX')} cuadros` }));
+      meta.append(el('span', { className: `pill ${estado[0]}`, textContent: estado[1] }));
+      const head = el('div', { className: 'scan-head' }, thumb,
+        el('div', { className: 'scan-name' }, el('span', { className: 'scan-title', textContent: titulo, title: s.carpeta }), meta),
+        menu(...extras));
+      const card = el('div', { className: 'card scan-card' }, head, body, actions);
+      if (ask) card.append(ask);
+      list.append(card);
     }
   } catch (e) {
+    console.warn(e);
     list.replaceChildren(el('div', { className: 'card', textContent: 'No se pudo leer la carpeta de escaneos.' }));
   }
 }
-$('refresh-scans').onclick = loadScans;
+$('refresh-scans').onclick = () => { $('scan-list').replaceChildren(); loadScans(); };
 async function applyRoot(promise) {
-  $('root-msg').textContent = 'Un momento…';
+  $('root-msg').textContent = 'Un momento…'; $('root-msg').hidden = false;
   const r = await promise.catch(() => ({ ok: false, mensaje: 'No se pudo cambiar la carpeta' }));
-  $('root-msg').textContent = r.mensaje || '';
+  $('root-msg').textContent = r.mensaje || ''; $('root-msg').hidden = !r.mensaje;
   if (r.ok) loadScans();
 }
 $('pick-root').onclick = () => applyRoot(post('/api/carpeta/elegir'));

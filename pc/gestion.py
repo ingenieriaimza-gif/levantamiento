@@ -427,6 +427,7 @@ class Gestion:
                     "cuadros": frames,
                     "procesado": os.path.isdir(res),
                     "splat": os.path.isdir(os.path.join(d, "splat")),
+                    "miniatura": os.path.exists(os.path.join(d, "iphone", "miniatura.jpg")),
                     "descartado": name.endswith("_descartado"),
                     "archivos": files,
                 })

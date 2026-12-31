@@ -50,6 +50,9 @@ const pct = w.document.querySelector('#progress .prog-pct');
 if (!pct || pct.textContent !== '42 %') errors.push('barra de avance: ' + (pct ? pct.textContent : 'no aparece'));
 const slot = w.document.querySelector('.prog-slot[data-carpeta="RGBD_c"] .prog-pct');
 if (!slot) errors.push('barra en la tarjeta del escaneo: no aparece');
+if (w.document.querySelectorAll('.scan-card').length !== 4) errors.push('tarjetas de escaneo: ' + w.document.querySelectorAll('.scan-card').length);
+if (!w.document.querySelector('.scan-card .menu-list button.danger')) errors.push('falta «Borrar escaneo» en el menú');
+if (!w.document.getElementById('inicio').hidden) errors.push('la pantalla de inicio no se quita al llegar cuadros');
 console.log('avance:', pct && pct.textContent, '|', w.document.querySelector('#progress .prog-time')?.textContent);
 console.log('cuadros dibujados:', rafCount, '| visor oculto:', w.document.getElementById('viewing').hidden, '| errores:', errors.length ? errors : 'ninguno');
 process.exit(errors.length || rafCount < 3 ? 1 : 0);   // salir aunque haya temporizadores
