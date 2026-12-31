@@ -65,7 +65,10 @@ struct HUDProminentButtonStyle: ButtonStyle {
                 .font(.headline)
                 .foregroundStyle(isEnabled ? Color.black : Color.secondary)
                 .padding(.horizontal, 22)
+                .padding(.vertical, 8)
                 .frame(maxWidth: fill ? CGFloat.infinity : nil, minHeight: 50)
+                // con letra grande el botón crece a dos renglones en vez de apretar el texto
+                .fixedSize(horizontal: false, vertical: true)
                 .background(isEnabled ? Theme.accent : Color.white.opacity(0.12), in: Capsule(style: .continuous))
                 .opacity(configuration.isPressed ? 0.8 : 1)
                 .scaleEffect(configuration.isPressed ? 0.985 : 1)

@@ -50,9 +50,7 @@ struct PhoneFinishButton: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
         }
         .buttonStyle(HUDProminentButtonStyle())
         .disabled(engine.keyframeCount < 3 || engine.modeler.isRunning)

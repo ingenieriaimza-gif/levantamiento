@@ -1231,9 +1231,7 @@ struct PCFinishButton: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
         }
         .buttonStyle(HUDProminentButtonStyle())
         .disabled(!link.isConnected || link.pcFrames == 0)
