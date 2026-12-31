@@ -719,10 +719,23 @@ def preparar(carpeta, voxel=0.002):
     return sal
 
 
+def preparar_o_reusar(carpeta):
+    """El giro se calcula una sola vez: la nube lo deja guardado y la malla lo aprovecha."""
+    sal = os.path.join(carpeta, "mano_procesado")
+    marca, cuadros = os.path.join(sal, "listo"), os.path.join(carpeta, "frames.jsonl")
+    if os.path.exists(marca) and os.path.getmtime(marca) >= os.path.getmtime(cuadros):
+        print("Los giros ya estaban calculados: se aprovechan.", flush=True)
+        return sal
+    sal = preparar(carpeta)
+    with open(os.path.join(sal, "listo"), "w") as f:
+        f.write("ok")
+    return sal
+
+
 def main():
     carpeta, resto = sys.argv[1], sys.argv[2:]
     try:
-        sal = preparar(carpeta)
+        sal = preparar_o_reusar(carpeta)
     except (ValueError, OSError, KeyError) as e:
         print(f"ERROR: {e}", flush=True)
         return 2

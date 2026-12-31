@@ -391,7 +391,7 @@ class Gestion:
                 if os.path.isdir(res):
                     for fn in ("modelo_texturizado.usdz", "nube_fusionada.e57", "malla_solidworks.stl",
                                "obj/modelo_texturizado.obj", "obj/modelo_navisworks.fbx", "modelo_solidworks.3mf",
-                               "modelo_texturizado.glb", "reporte.txt"):
+                               "modelo_texturizado.glb", "reporte.txt", "nube.ply", "solido.step"):
                         p = os.path.join(res, fn)
                         if os.path.exists(p):
                             files.append({"nombre": fn, "mb": round(os.path.getsize(p) / 1e6, 1)})
@@ -571,7 +571,9 @@ class Gestion:
         d = self._safe(data.get("carpeta", ""))
         if self.server.status.get("procesando"):
             return web.json_response({"ok": False, "mensaje": "Ya se está creando otro modelo; espera a que termine"})
-        if not any("frames.jsonl" in fs for _r, _d, fs in os.walk(d)):
+        tipo = data.get("tipo") if data.get("tipo") in ("nube", "malla", "solido") else "malla"
+        hay_malla = os.path.exists(os.path.join(d, "resultado", "obj", "modelo_navisworks.fbx"))
+        if not (tipo == "solido" and hay_malla) and not any("frames.jsonl" in fs for _r, _d, fs in os.walk(d)):
             return web.json_response({"ok": False, "mensaje": "Las fotos de este escaneo ya se borraron al terminar el modelo; "
                                                               "para rehacerlo hay que escanear de nuevo."})
         sess = self.server.session
@@ -586,7 +588,8 @@ class Gestion:
             escala = float(escala) if escala else None
         except (TypeError, ValueError):
             escala = None
-        self.server.lanzar(self.server.final_processing(d, escala=escala, desde_cero=bool(data.get("desde_cero"))))
+        self.server.lanzar(self.server.final_processing(d, escala=escala, desde_cero=bool(data.get("desde_cero")),
+                                                        tipo=tipo))
         return web.json_response({"ok": True})
 
     # ---------------------------------------------------------- actualizaciones
@@ -738,6 +741,23 @@ class Gestion:
             if error:
                 raise web.HTTPInternalServerError(text=error)
         return web.FileResponse(p)
+
+    async def nube(self, request):
+        """La nube de puntos para el visor: [n u32][xyz float32][rgb u8]."""
+        p = os.path.join(self._safe(request.match_info["carpeta"]), "resultado", "nube.ply")
+        if not os.path.exists(p):
+            raise web.HTTPNotFound(text="Este escaneo no tiene nube de puntos")
+
+        def leer():
+            import numpy as np
+            import open3d as o3d
+            n = o3d.io.read_point_cloud(p)
+            paso = max(1, -(-len(n.points) // 1_500_000))       # más puntos solo vuelven lento el visor
+            xyz = np.asarray(n.points)[::paso].astype("<f4")
+            rgb = (np.asarray(n.colors)[::paso] * 255).round().astype(np.uint8)
+            return len(xyz).to_bytes(4, "little") + xyz.tobytes() + rgb.tobytes()
+        cuerpo = await asyncio.get_running_loop().run_in_executor(None, leer)
+        return web.Response(body=cuerpo, content_type="application/octet-stream", headers={"Cache-Control": "no-cache"})
 
     async def claude_estado(self, request):
         """Lo que Claude está haciendo en esta PC: la última prueba del conector y su registro."""
@@ -1158,6 +1178,7 @@ class Gestion:
         app.router.add_get("/api/ultima", self.ultima)
         app.router.add_post("/api/instalar_iphone", self.instalar_iphone)
         app.router.add_get("/api/modelo/{carpeta}", self.modelo)
+        app.router.add_get("/api/nube/{carpeta}", self.nube)
         app.router.add_get("/api/registro/{carpeta}", self.registro_escaneo)
         app.router.add_get("/api/claude", self.claude_estado)
         app.router.add_route("*", "/api/vista_foto/{carpeta}", self.vista_foto)

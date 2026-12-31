@@ -516,8 +516,8 @@ class Server:
                         self.status.pop("guia", None)
                         self.status.pop("escaneando", None)
                         await loop.run_in_executor(self.pool, sess.close)
-                        await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Procesando en alta calidad…")
-                        self.lanzar(self.final_processing(sess.dir))
+                        await self.send_status(f"Escaneo recibido: {sess.frames} cuadros. Armando la nube de puntos…")
+                        self.lanzar(self.final_processing(sess.dir, tipo="nube"))
                 except Exception as e:      # noqa: BLE001 — un mensaje malo no debe desconectar al iPhone a medio escaneo
                     await self.mensaje_fallido(e)
         finally:
@@ -663,11 +663,11 @@ class Server:
         """Todo lo que se sabe del trabajo en curso (para /api/proceso y el conector de Claude)."""
         return {"procesando": bool(self.status.get("procesando")), "carpeta": os.path.basename(
                     getattr(self, "processing_dir", "") or "") or None,
-                "mensaje": self.status.get("mensaje"), "progreso": self.status.get("progreso"),
+                "mensaje": self.status.get("mensaje"), "progreso": self.status.get("progreso"), "cosa": self.status.get("cosa"),
                 "diagnostico": self.status.get("diagnostico"), "cancelando": self.cancelado,
                 "salida": list(self.salida_viva)}
 
-    async def final_processing(self, sdir, escala=None, desde_cero=False):
+    async def final_processing(self, sdir, escala=None, desde_cero=False, tipo="malla"):
         self.status["procesando"] = True
         self.cancelado = False
         self.salida_viva.clear()
@@ -676,6 +676,7 @@ class Server:
         py = PYTHON
         from gestion import ia_config, ia_instalada
         usar_ia = ia_instalada() and ia_config()["final"]
+        usar_ia = usar_ia and tipo != "nube"
         if usar_ia:
             await self.send_status("Procesando con IA de profundidad (Prompt Depth Anything)…")
         # -X utf8: salida en UTF-8 aunque Windows use otra codificación por defecto
@@ -699,6 +700,16 @@ class Server:
         ]
         # solo el modelo para Navisworks (FBX) y SolidWorks (3MF); sin vista foto-realista (tardaba mucho)
         tramos = [(0.0, 1.0)]
+        fbx = os.path.join(out, "obj", "modelo_navisworks.fbx")
+        if tipo == "nube":                          # primer paso: solo la nube de puntos
+            cmds = [[py, "-I", "-X", "utf8", os.path.join(TOOLS, "nube.py"), sdir, "--salida", out]]
+        elif tipo == "solido":                      # STEP a partir de la malla (si falta, primero se hace)
+            paso = [py, "-I", "-X", "utf8", os.path.join(TOOLS, "solido.py"), sdir]
+            if os.path.exists(fbx):
+                cmds = [paso]
+            else:
+                cmds, tramos = [cmds[0], paso], [(0.0, 0.9), (0.9, 1.0)]
+        nombre_cosa = {"nube": "la nube de puntos", "solido": "el sólido"}.get(tipo, "el modelo 3D")
         t0 = time.time()
         ultimas = collections.deque(maxlen=40)
         err_path = os.path.join(out, "error.txt")
@@ -708,7 +719,8 @@ class Server:
             pass
         self.status["progreso"] = {"carpeta": os.path.basename(sdir), "fraccion": 0.0,
                                    "etapa": "Empezando", "restante_s": None}
-        await self.send_status("Creando el modelo 3D…")
+        self.status["cosa"] = nombre_cosa
+        await self.send_status(f"Creando {nombre_cosa}…")
         last_sent = 0.0
         fallo = None
         # registro de ESTE escaneo (etapas y tiempos), para copiarlo desde la lista de escaneos
@@ -724,7 +736,7 @@ class Server:
                 except (OSError, ValueError):
                     pass
         self._reg_escaneo = reg
-        reg(f"--- creación del modelo {os.path.basename(sdir)} · {os.cpu_count()} núcleos · IA: {'sí' if usar_ia else 'no'} ---")
+        reg(f"--- creación de {nombre_cosa} · {os.path.basename(sdir)} · {os.cpu_count()} núcleos · IA: {'sí' if usar_ia else 'no'} ---")
         _sin_ruta = {"--salida", "--verificacion", "--comparar", "--avance"}
         reg("opciones: " + " ".join(x for x in cmds[0][6:] if x not in _sin_ruta and not (os.path.isabs(x) or os.sep in x)))
         etapa_prev = None
@@ -751,7 +763,7 @@ class Server:
                                                             stderr=asyncio.subprocess.STDOUT, env=env,
                                                             limit=4 * 1024 * 1024,     # renglones largos (tracebacks)
                                                             creationflags=NO_WINDOW | prioridad)
-                self._registrar_proc(proc, "crear el modelo 3D")
+                self._registrar_proc(proc, f"crear {nombre_cosa}")
                 async for line in proc.stdout:
                     text = line.decode("utf-8", errors="replace").rstrip()
                     if not text:
@@ -834,7 +846,19 @@ class Server:
                 with open(err_path, "w", encoding="utf-8") as f:
                     f.write(fallo + "\n\n" + "\n".join(ultimas) + "\n")
                 self.status["progreso"] = None
-                await self.send_status(f"No se pudo crear el modelo: {fallo} Detalle en resultado\\error.txt")
+                await self.send_status(f"No se pudo crear {nombre_cosa}: {fallo} Detalle en resultado\\error.txt")
+            elif tipo != "malla":
+                # la nube no borra nada; el sólido (si antes hubo que hacer la malla) deja el resultado igual que ella
+                if tipo == "solido" and len(cmds) > 1:
+                    loop_ = asyncio.get_running_loop()
+                    if await loop_.run_in_executor(None, self._dejar_solo_navisworks, out) and not self.modo_prueba():
+                        await loop_.run_in_executor(None, self._borrar_capturas, sdir)
+                self.status["progreso"] = {"carpeta": os.path.basename(sdir), "fraccion": 1.0, "etapa": "Listo",
+                                           "restante_s": 0, "transcurrido_s": round(time.time() - t0)}
+                self.status["listo"] = {"carpeta": os.path.basename(sdir), "tipo": tipo, "t": int(time.time() * 1000)}
+                resumen = next((x for x in reversed(ultimas) if x.startswith(("Nube lista", "STEP listo"))), "Listo")
+                await self.send_status(resumen + (". Elige «Crear malla» o «Crear sólido»." if tipo == "nube"
+                                                  else f". Está en {out}"))
             else:
                 loop_ = asyncio.get_running_loop()
                 if await loop_.run_in_executor(None, self._dejar_solo_navisworks, out):
@@ -850,6 +874,7 @@ class Server:
                     except Exception as e:      # noqa: BLE001
                         self._linea(f"» no se pudo preparar el modelo para el iPhone: {e}")
                 self.status["resultados"].append(sdir)
+                self.status["listo"] = {"carpeta": os.path.basename(sdir), "tipo": "malla", "t": int(time.time() * 1000)}
                 self.status["progreso"] = {"carpeta": os.path.basename(sdir), "fraccion": 1.0,
                                            "etapa": "Listo", "restante_s": 0,
                                            "transcurrido_s": round(time.time() - t0)}
@@ -944,7 +969,7 @@ class Server:
                     except OSError:
                         pendientes += 1
             for fn in os.listdir(out):
-                if fn == "obj":
+                if fn in ("obj", "nube.ply", "solido.step"):   # la nube y el sólido se conservan
                     continue
                 p = os.path.join(out, fn)
                 try:

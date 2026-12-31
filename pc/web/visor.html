@@ -135,6 +135,7 @@
   #live-btn.grabando::before { color: #ff453a; animation: late 1.2s infinite; }
   @keyframes late { 50% { opacity: .25; } }
   #viewing { top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
+  #viewing.ennube { top: 130px; left: auto; right: 16px; transform: none; white-space: nowrap; }
   button.btn.on { border-color: var(--accent); color: var(--accent); }
   #hint { top: 16px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100% - 32px)); padding: 8px 14px; color: var(--accent); text-align: center; z-index: 5; }
 </style>
@@ -178,6 +179,8 @@
     <button class="btn" id="top-view" type="button">Planta</button>
   </div>
   <div id="viewing" class="panel" hidden><span id="viewing-name"></span>
+    <button class="btn primary" id="paso-malla" type="button" hidden>Crear malla</button>
+    <button class="btn primary" id="paso-solido" type="button" hidden>Crear sólido</button>
     <button class="btn mini" id="look-btn" type="button" hidden>Ver la malla</button>
     <button class="btn mini" id="close-model" type="button">Cerrar</button>
     <button class="btn mini" id="back-live" type="button">Volver a en vivo</button></div>
@@ -467,8 +470,13 @@ function onMesh(h, buf, off) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
-  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
-  mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.userData.tri.dispose(); }
+  // en vivo se ven puntos de color, como en el iPhone; la malla queda guardada para la guía de «pieza en la mano»
+  const nubeViva = new THREE.BufferGeometry();
+  nubeViva.setAttribute('position', g.attributes.position); nubeViva.setAttribute('color', g.attributes.color);
+  nubeViva.boundingBox = g.boundingBox; nubeViva.boundingSphere = g.boundingSphere;
+  mesh = new THREE.Points(nubeViva, new THREE.PointsMaterial({ size: h.mano ? 0.0022 : 0.008, vertexColors: true }));
+  mesh.userData.tri = g;
   mesh.visible = viewing === 'vivo';
   scene.add(mesh);
   $('tris').textContent = nt.toLocaleString('es-MX');
@@ -511,7 +519,7 @@ const guia = (() => {
       r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     }
     ahora.slerp(meta, 0.14);                                   // suave entre una toma y otra
-    solida.geometry = silueta.geometry = mesh.geometry;
+    solida.geometry = silueta.geometry = mesh.userData.tri;
     const c = g.centro;
     solida.position.set(-c[0], -c[1], -c[2]); silueta.position.copy(solida.position);
     real.giro.quaternion.copy(ahora);
@@ -560,7 +568,7 @@ let inicioVisto = null;
 function irEnVivo(nuevo) {
   setHint('');
   show('visor');
-  if (nuevo && mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; firstMesh = true; }
+  if (nuevo && mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.userData.tri.dispose(); mesh = null; firstMesh = true; }
   if (viewing !== 'vivo') $('back-live').onclick();
   vistaTocada = false;
   if (mesh) { mesh.visible = true; fit(); }
@@ -575,11 +583,19 @@ function onStatus(s) {
   } else if (inicioVisto === null) inicioVisto = 0;
   $('live-btn').classList.toggle('grabando', !!s.escaneando);
   guia.datos(s.guia || null);
+  // la nube recién hecha se abre sola
+  if (s.listo && s.listo.t !== listoVisto) {
+    const nombre = s.listo.carpeta.replace('RGBD_', '');
+    if (listoVisto !== null && s.listo.tipo === 'nube') openCloud(s.listo.carpeta, nombre);
+    // la malla pedida desde la nube se abre en su lugar
+    else if (listoVisto !== null && s.listo.tipo === 'malla' && viewing === s.listo.carpeta) openScan(s.listo.carpeta, nombre);
+    listoVisto = s.listo.t;
+  } else if (listoVisto === null) listoVisto = 0;
   $('frames').textContent = s.cuadros.toLocaleString('es-MX');
   $('kf').textContent = s.clave.toLocaleString('es-MX');
   if (s.mensaje && s.mensaje !== lastMsg) { log(s.mensaje); lastMsg = s.mensaje; }
   diag = s.procesando ? (s.diagnostico || null) : null;
-  onProgress(s.progreso || null, !!s.procesando);
+  onProgress(s.progreso ? { ...s.progreso, cosa: s.cosa } : null, !!s.procesando);
 }
 
 // ---------- avance de "crear el modelo 3D"
@@ -605,7 +621,7 @@ function progressView(p) {
       el('span', { className: 'prog-pct', textContent: `${pct} %` }),
       el('span', { className: 'prog-time', textContent: time + lleva })),
     el('div', { className: 'prog-bar' }, el('i')),
-    el('div', { className: 'prog-stage', textContent: done ? (p.fase === 'foto' ? 'Vista foto-realista lista' : 'Modelo listo') : p.etapa }));
+    el('div', { className: 'prog-stage', textContent: done ? (p.fase === 'foto' ? 'Vista foto-realista lista' : p.cosa === 'la nube de puntos' ? 'Nube lista' : p.cosa === 'el sólido' ? 'Sólido listo' : 'Modelo listo') : p.etapa }));
   box.setAttribute('role', 'progressbar');
   box.setAttribute('aria-valuemin', '0'); box.setAttribute('aria-valuemax', '100'); box.setAttribute('aria-valuenow', String(pct));
   box.querySelector('.prog-bar > i').style.width = `${Math.max(1, pct)}%`;
@@ -633,7 +649,7 @@ function onProgress(p, processing) {
   if (!p || processing) doneAt = null;
   if (p && (processing || recent)) {
     panel.hidden = false;
-    panel.replaceChildren(el('div', { className: 'muted', textContent: `${p.fase === 'foto' ? 'Vista foto-realista' : 'Creando el modelo 3D'} · ${p.carpeta.replace('RGBD_', '')}` }), progressView(p));
+    panel.replaceChildren(el('div', { className: 'muted', textContent: `${p.fase === 'foto' ? 'Vista foto-realista' : 'Creando ' + (p.cosa || 'el modelo 3D')} · ${p.carpeta.replace('RGBD_', '')}` }), progressView(p));
   } else panel.hidden = true;
   for (const slot of document.querySelectorAll('.prog-slot')) {
     if (p && slot.dataset.carpeta === p.carpeta) slot.replaceChildren(progressView(p));
@@ -842,13 +858,49 @@ const loader = new GLTFLoader();
 function disposeModel(m) {
   if (!m) return;
   m.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh && !o.isPoints) return;
     if (o.geometry) o.geometry.dispose();
     const mat = o.material;
     if (mat) { if (mat.map) mat.map.dispose(); mat.dispose(); }
   });
 }
+async function crearDesde(carpeta, tipo, boton) {
+  const antes = boton.textContent;
+  boton.disabled = true; boton.textContent = 'Creando…';
+  const r = await post('/api/reprocesar', { carpeta, tipo });
+  if (!r.ok) { boton.textContent = r.mensaje; setTimeout(() => { boton.textContent = antes; boton.disabled = false; }, 4000); }
+  else setTimeout(() => { boton.textContent = antes; boton.disabled = false; }, 2000);
+}
+let nubeAbierta = null;
+async function openCloud(carpeta, nombre) {
+  show('visor');
+  setHint('Cargando la nube de puntos…');
+  const r = await fetch('/api/nube/' + encodeURIComponent(carpeta));
+  if (!r.ok) { setHint('No se pudo abrir la nube de este escaneo.'); return; }
+  const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 4, n * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(buf, 4 + n * 12, n * 3), 3, true));
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  const t = g.boundingBox.getSize(new THREE.Vector3());
+  if (model) { scene.remove(model); disposeModel(model); }
+  model = new THREE.Points(g, new THREE.PointsMaterial({ size: Math.max(t.x, t.y, t.z) < 0.8 ? 0.0012 : 0.006, vertexColors: true }));
+  scene.add(model);
+  viewing = carpeta; nubeAbierta = carpeta;
+  if (mesh) mesh.visible = false;
+  guia.ocultar(true);
+  measures = []; renderList(); drawMeasures();
+  $('viewing').hidden = false; $('viewing').classList.add('ennube'); $('meas').style.display = 'none'; $('viewing-name').textContent = `Nube de puntos · ${nombre}`;
+  $('measure-btn').hidden = true; $('review-btn').hidden = true;
+  $('paso-malla').hidden = $('paso-solido').hidden = false;
+  fit(); setHint('Si la nube se ve bien, elige «Crear malla» o «Crear sólido».');
+}
+$('paso-malla').onclick = () => crearDesde(nubeAbierta, 'malla', $('paso-malla'));
+$('paso-solido').onclick = () => crearDesde(nubeAbierta, 'solido', $('paso-solido'));
+let listoVisto = null;
+
 async function openScan(carpeta, nombre) {
+  $('paso-malla').hidden = $('paso-solido').hidden = true; $('viewing').classList.remove('ennube'); $('meas').style.display = '';
   show('visor');
   setHint('Cargando el modelo… (la primera vez que se abre un escaneo puede tardar unos minutos)');
   loader.load('/api/modelo/' + encodeURIComponent(carpeta), async (gltf) => {
@@ -908,6 +960,7 @@ async function loadPhotoView(carpeta) {
 $('look-btn').onclick = () => { photoLook = !photoLook; applyLook(); };
 
 $('back-live').onclick = () => {
+  $('paso-malla').hidden = $('paso-solido').hidden = true; $('viewing').classList.remove('ennube'); $('meas').style.display = '';
   removePhotoView();
   if (model) { scene.remove(model); disposeModel(model); model = null; }
   viewing = 'vivo'; $('viewing').hidden = true;
@@ -1001,6 +1054,14 @@ async function loadScans() {
         const det = el('button', { className: 'btn', type: 'button', textContent: 'Ver detalle' });
         det.onclick = () => post('/api/abrir', { ruta: ruta('error.txt') });
         actions.append(det);
+      } else if (!s.con_modelo && has('nube.ply')) {
+        pills.append(el('span', { className: 'pill ok', textContent: 'nube de puntos lista' }));
+        body.append(el('div', { className: 'muted', textContent: 'Revisa la nube. Si está bien, crea la malla (modelo con fotos) o el sólido (STEP).' }));
+        const ver = el('button', { className: 'btn primary', type: 'button', textContent: 'Ver nube' });
+        ver.onclick = () => openCloud(s.carpeta, s.nombre);
+        const solido = el('button', { className: 'btn', type: 'button', textContent: 'Crear sólido' });
+        solido.onclick = () => crearDesde(s.carpeta, 'solido', solido);
+        actions.append(ver, crear('Crear malla'), solido);
       } else if (!s.con_modelo) {
         pills.append(el('span', { className: 'pill warn', textContent: s.procesado ? 'el modelo no se terminó' : 'falta crear el modelo' }));
         body.append(el('div', { className: 'muted', textContent: 'Aquí solo están las fotos y medidas del iPhone. "Crear modelo 3D" las convierte en el modelo con fotos para Navisworks (tarda unos minutos y verás el avance).' }));
@@ -1031,6 +1092,15 @@ async function loadScans() {
         // solo los dos archivos que se usan
         grupo('Navisworks (interferencias)',
           fileRow('Modelo con fotos (FBX)', 'con colores y texturas; sirve en Clash Detective; en milímetros. Déjalo junto a sus imágenes textura_*.jpg', 'obj/modelo_navisworks.fbx', 'modelo_navisworks.fbx'));
+        grupo('SolidWorks', fileRow('Sólido STEP', 'caras planas; en milímetros', 'solido.step'));
+        if (has('nube.ply')) {
+          const vn = el('button', { className: 'btn', type: 'button', textContent: 'Ver nube' });
+          vn.onclick = () => openCloud(s.carpeta, s.nombre);
+          actions.append(vn);
+        }
+        const solido = el('button', { className: 'btn', type: 'button', textContent: has('solido.step') ? 'Crear el sólido de nuevo' : 'Crear sólido' });
+        solido.onclick = () => crearDesde(s.carpeta, 'solido', solido);
+        actions.append(solido);
         if (has('modelo_texturizado.glb')) {
           const v3 = el('button', { className: 'btn primary', type: 'button', textContent: 'Revisar 3D y medir' });
           v3.onclick = () => openScan(s.carpeta, s.nombre);

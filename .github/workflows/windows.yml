@@ -79,12 +79,25 @@ jobs:
           for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://localhost:8765/estado | Out-Null; break } catch { Start-Sleep 2 } }
           & $py -I tools\sintetico.py --salida sim\paquete --cuadros 60
           & $py -I pc\simular_iphone.py sim\paquete --fps 15
-          $ok = $false
-          for ($i = 0; $i -lt 480; $i++) {
-            $s = Invoke-RestMethod http://localhost:8765/estado
-            if (-not $s.procesando -and ($s.resultados.Count -gt 0 -or $s.mensaje -like "*falló*")) { $ok = $s.resultados.Count -gt 0; break }
-            Start-Sleep 5
+          # al terminar sale solo la nube de puntos; la malla y el sólido se piden después
+          function Esperar($cond) {
+            for ($i = 0; $i -lt 480; $i++) {
+              $s = Invoke-RestMethod http://localhost:8765/estado
+              if (-not $s.procesando -and ((& $cond $s) -or $s.mensaje -like "No se pudo*")) { return [bool](& $cond $s) }
+              Start-Sleep 5
+            }
+            return $false
           }
+          function Pedir($tipo) {
+            Invoke-RestMethod http://localhost:8765/api/reprocesar -Method Post -Headers @{ "X-Levanta" = "1" } -ContentType "application/json" -Body "{`"carpeta`":`"RGBD_prueba_simulada`",`"tipo`":`"$tipo`"}"
+          }
+          if (-not (Esperar { param($s) $s.listo.tipo -eq "nube" })) { Get-Content srv.log -Tail 30; Write-Error "No salió la nube de puntos" }
+          if (-not (Test-Path "prueba\RGBD_prueba_simulada\resultado\nube.ply")) { Write-Error "Falta nube.ply" }
+          Pedir "malla"
+          $ok = Esperar { param($s) $s.resultados.Count -gt 0 }
+          Pedir "solido"
+          if (-not (Esperar { param($s) $s.listo.tipo -eq "solido" })) { Get-Content srv.log -Tail 30; Write-Error "No salió el sólido STEP" }
+          if (-not (Test-Path "prueba\RGBD_prueba_simulada\resultado\solido.step")) { Write-Error "Falta solido.step" }
           Get-Content srv.log -Tail 25
           $res = "prueba\RGBD_prueba_simulada\resultado"
           Get-ChildItem $res | Format-Table Name, Length
