@@ -96,11 +96,12 @@ def _acomodar(tam, tsc, page_size, max_paginas=None):
 def texture_mesh(mesh, frames, out_dir, dmax=3.0, target_triangles=700_000,
                  page_size=4096, zbuf_scale=2, smooth_iters=20, to_z_up=None, scale=1.0,
                  harmonize=True, texture_scale=1.0, consume=False, comparar=None, max_paginas=None,
-                 avance_ck=None):
+                 avance_ck=None, origen_mm=None):
     """
     mesh: TriangleMesh de Open3D en el mundo de ARKit (Y arriba, metros).
     frames: lista de cuadros (dicts con jpg, fx, fy, cx, cy, w, h, T) como en procesar_rgbd.
     to_z_up: matriz 4×4 opcional para el OBJ (Z arriba).
+    origen_mm: punto (ya en mm, Z arriba) que queda en el origen del FBX; None = centro y piso de la propia malla.
     """
     t0 = time.time()
     _avance(0.0, "Simplificando la malla para las fotos")
@@ -444,7 +445,7 @@ def texture_mesh(mesh, frames, out_dir, dmax=3.0, target_triangles=700_000,
 
     os.makedirs(out_dir, exist_ok=True)
     _avance(0.75, "Guardando el modelo con fotos")
-    _export(V * scale, F, face_uv, page_of, pages, out_dir, to_z_up)
+    _export(V * scale, F, face_uv, page_of, pages, out_dir, to_z_up, origen_mm)
     # si el modelo se creó de nuevo con menos páginas, se quitan las imágenes sobrantes del modelo anterior
     try:
         k = len(pages)
@@ -738,7 +739,7 @@ HACER_GLB = os.environ.get("LEVANTA_GLB", "0") == "1"
 HACER_USDZ = os.environ.get("LEVANTA_USDZ", "0") == "1"      # "Revisar 3D" del iPhone ya solo usa la nube en vivo
 
 
-def _export(V, F, face_uv, page_of, pages, out_dir, to_z_up):
+def _export(V, F, face_uv, page_of, pages, out_dir, to_z_up, origen_mm=None):
     import trimesh
     from PIL import Image
 
@@ -784,7 +785,7 @@ def _export(V, F, face_uv, page_of, pages, out_dir, to_z_up):
                       f"map_Kd {tex_name}", ""]
         vz = Vz[uk[:, 0].astype(int)]
         good = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])
-        cad_parts.append((pg, vz * 1000.0, faces[good], uv_unique, tex_name))
+        cad_parts.append((pg, vz * 1000.0 - (0 if origen_mm is None else origen_mm), faces[good], uv_unique, tex_name))
         if EXPORTAR_OBJ:
             obj_lines.append(f"o pagina_{pg}")
             obj_lines += [f"v {p[0]:.2f} {p[1]:.2f} {p[2]:.2f}" for p in vz * 1000.0]   # milímetros, como el STL
@@ -815,7 +816,7 @@ def _export(V, F, face_uv, page_of, pages, out_dir, to_z_up):
     # Navisworks (FBX con texturas); el 3MF de SolidWorks ya no se usa
     from formatos_cad import write_fbx
     _avance(0.9, "Guardando el modelo con fotos para Navisworks (FBX)")
-    write_fbx(os.path.join(obj_dir, "modelo_navisworks.fbx"), cad_parts)
+    write_fbx(os.path.join(obj_dir, "modelo_navisworks.fbx"), cad_parts, centrar=origen_mm is None)
     t5 = time.time()
     _log(f"  guardado: GLB {t2 - t1:.0f} s · USDZ {t3 - t2:.0f} s · OBJ {t4 - t3:.0f} s · FBX+3MF {t5 - t4:.0f} s")
 

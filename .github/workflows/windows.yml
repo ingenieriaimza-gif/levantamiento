@@ -78,7 +78,7 @@ jobs:
           $srv = Start-Process $py -ArgumentList "-I", "dist\app\pc\servidor_levanta.py", "--carpeta", "$PWD\prueba" -PassThru -RedirectStandardOutput srv.log -RedirectStandardError srv.err
           for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://localhost:8765/estado | Out-Null; break } catch { Start-Sleep 2 } }
           & $py -I tools\sintetico.py --salida sim\paquete --cuadros 60
-          & $py -I pc\simular_iphone.py sim\paquete --fps 15
+          & $py -I pc\simular_iphone.py sim\paquete --fps 15 --medida -1.3 1.2 -0.1 1.3 1.2 -0.1
           # al terminar sale solo la nube de puntos; la malla y el sólido se piden después
           function Esperar($cond) {
             for ($i = 0; $i -lt 480; $i++) {
@@ -110,6 +110,15 @@ jobs:
           # la verificación de exactitud queda junto al escaneo (no dentro de resultado)
           if (-not (Test-Path "prueba\RGBD_prueba_simulada\verificacion.txt")) { Write-Error "Falta verificacion.txt" }
           Get-Content "prueba\RGBD_prueba_simulada\verificacion.txt"
+          # nube, malla, sólido y la medida hecha al escanear en las mismas coordenadas
+          & $py -I pc\pruebas\coordenadas.py prueba\RGBD_prueba_simulada --guardar antes.json
+          if ($LASTEXITCODE -ne 0) { Write-Error "Las coordenadas no coinciden" }
+          # corregir la escala sin las fotos: todo debe cambiar igual
+          $r = Invoke-RestMethod http://localhost:8765/api/escala -Method Post -Headers @{ "X-Levanta" = "1" } -ContentType "application/json" -Body "{`"carpeta`":`"RGBD_prueba_simulada`",`"factor`":1.1}"
+          $r.mensaje
+          if (-not $r.ok) { Write-Error "No se pudo corregir la escala" }
+          & $py -I pc\pruebas\coordenadas.py prueba\RGBD_prueba_simulada --comparar antes.json --factor 1.1
+          if ($LASTEXITCODE -ne 0) { Write-Error "La corrección de escala no quedó bien" }
           Stop-Process -Id $srv.Id -Force
           if (-not $ok) { Get-Content srv.err -Tail 40; exit 1 }
 

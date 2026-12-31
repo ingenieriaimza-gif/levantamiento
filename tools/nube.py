@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Primer paso de todo escaneo: la nube de puntos con color (resultado/nube.ply), como la que enseña el iPhone.
+Sale en milímetros y Z arriba, en el mismo sistema que la malla y el sólido (ver marco.py).
 
 Recorriendo (cámara trasera) se arma directo con las posiciones del iPhone y tarda poco. Con la pieza en la mano
 primero hay que calcular cómo se fue girando (objeto_mano.preparar); eso queda guardado para la malla."""
@@ -14,7 +15,27 @@ import cv2                                  # noqa: E402
 import numpy as np                          # noqa: E402
 import open3d as o3d                        # noqa: E402
 
+import marco as M                           # noqa: E402
 import procesar_rgbd as P                   # noqa: E402
+
+
+def fijar_sistema(carpeta, nube, solo, mano):
+    """(R, centro_mm) del escaneo. Si todavía no lo tiene, lo fija con la nube y queda para la malla y el sólido."""
+    s = M.leer(carpeta)
+    if s:
+        return s[0], s[1]
+    phi = 0.0
+    if not solo and os.environ.get("LEVANTA_ESCUADRAR", "1") != "0":
+        chica = nube.voxel_down_sample(0.03)        # ya repartida pareja: cada punto vale casi la misma área
+        chica.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=0.09, max_nn=30))
+        phi = P.rumbo_de_normales(np.asarray(chica.normals), np.ones(len(chica.points)))
+        if phi:
+            print(f"Escuadrado: el escaneo estaba girado {np.degrees(phi):.2f}° respecto a sus paredes; se endereza",
+                  flush=True)
+    R = M.Y_A_Z_ARRIBA @ P.giro_vertical(phi)[:3, :3]
+    centro = M.centro_de(np.asarray(nube.points) @ R.T * 1000.0, piso_pct=0.05)
+    M.guardar(carpeta, R, centro, mano=mano)
+    return R, centro
 
 
 def puntos_de(fr, dw, dh, dmax):
@@ -105,9 +126,12 @@ def main():
         print(f"ERROR: {e}", flush=True)
         return 2
     os.makedirs(salida, exist_ok=True)
-    o3d.io.write_point_cloud(os.path.join(salida, "nube.ply"), nube)
-    lado = nube.get_axis_aligned_bounding_box().get_extent()
-    print(f"Nube lista: {len(nube.points):,} puntos · {lado[0]:.3f} × {lado[1]:.3f} × {lado[2]:.3f} m", flush=True)
+    # mismo sistema que el FBX y el STEP (mm, Z arriba), con la corrección de escala si ya se hizo
+    R, centro = fijar_sistema(args.carpeta, nube, solo, mano)
+    cad = M.a_cad(np.asarray(nube.points), R, centro, M.escala(args.carpeta))
+    M.escribir_ply(os.path.join(salida, "nube.ply"), cad, np.asarray(nube.colors))
+    lado = (cad.max(0) - cad.min(0)) / 1000.0
+    print(f"Nube lista: {len(cad):,} puntos · {lado[0]:.3f} × {lado[1]:.3f} × {lado[2]:.3f} m", flush=True)
     P.progreso(1.0, "Nube de puntos lista")
     return 0
 

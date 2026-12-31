@@ -794,9 +794,10 @@ function renderList() {
   const k = escala();
   $('meas-empty').hidden = measures.length > 0;
   $('meas-actions').hidden = measures.length === 0;
-  $('meas-scale').hidden = k === 1;
+  const porCorregir = Math.abs(k - 1) > 5e-5;       // ya corregida queda en 1 (salvo decimales sueltos)
+  $('meas-scale').hidden = !porCorregir;
   $('meas-scale').textContent = `Escala calibrada: ×${k.toFixed(5)} (${((k - 1) * 1000).toFixed(1)} mm por metro)`;
-  $('meas-reproc').hidden = !(k !== 1 && viewing !== 'vivo');
+  $('meas-reproc').hidden = !(porCorregir && viewing !== 'vivo');
   for (const m of measures) {
     const d = dist3(m.a, m.b) * k;
     // ejes como en los archivos de SolidWorks/Navisworks (Z hacia arriba): X = x, Y = -z, Z = y del modelo
@@ -840,16 +841,22 @@ function changed() {
     { escala: escala(), medidas: measures }).catch(() => {}), 600);
 }
 $('meas-clear').onclick = () => { measures = measures.filter(m => m.origen === 'iphone'); changed(); };
+// la PC corrige los archivos ya creados (no necesita las fotos) y se vuelve a abrir el modelo
 $('meas-reproc').onclick = async () => {
-  const k = escala();
-  const r = await post('/api/reprocesar', { carpeta: viewing, escala: k });
-  if (r.ok) {
-    // el modelo nuevo quedará escalado: llevar las medidas a esa escala
-    for (const m of measures) { m.a = m.a.map(v => v * k); m.b = m.b.map(v => v * k); }
-    changed();
-    log('Procesando con la escala calibrada…');
-    show('visor');
-  } else log(r.mensaje);
+  const k = escala(), carpeta = viewing, boton = $('meas-reproc');
+  const nombre = $('viewing-name').textContent.replace(/^Revisar 3D · /, '');
+  boton.disabled = true; boton.textContent = 'Corrigiendo la escala…';
+  clearTimeout(saveTimer);
+  let r;
+  try {
+    await post('/api/medidas/' + encodeURIComponent(carpeta), { escala: k, medidas: measures });
+    r = await post('/api/escala', { carpeta, factor: k });
+  } catch (e) { r = { ok: false, mensaje: 'No se pudo corregir la escala.' }; }
+  boton.disabled = false; boton.textContent = 'Procesar con esta escala';
+  log(r.mensaje);
+  if (viewing !== carpeta) return;
+  if (r.ok) openScan(carpeta, nombre, r.mensaje);
+  else setHint(r.mensaje);
 };
 
 // ---------- abrir un escaneo procesado
@@ -899,7 +906,7 @@ $('paso-malla').onclick = () => crearDesde(nubeAbierta, 'malla', $('paso-malla')
 $('paso-solido').onclick = () => crearDesde(nubeAbierta, 'solido', $('paso-solido'));
 let listoVisto = null;
 
-async function openScan(carpeta, nombre) {
+async function openScan(carpeta, nombre, aviso) {
   $('paso-malla').hidden = $('paso-solido').hidden = true; $('viewing').classList.remove('ennube'); $('meas').style.display = '';
   show('visor');
   setHint('Cargando el modelo… (la primera vez que se abre un escaneo puede tardar unos minutos)');
@@ -923,7 +930,7 @@ async function openScan(carpeta, nombre) {
     $('measure-btn').hidden = false; $('review-btn').hidden = true;
     const d = await fetch('/api/medidas/' + encodeURIComponent(carpeta)).then(r => r.json()).catch(() => ({ medidas: [] }));
     measures = d.medidas || [];
-    renderList(); drawMeasures(); fit(); setHint(measuring ? 'Clic en el primer punto' : '');
+    renderList(); drawMeasures(); fit(); setHint(aviso || (measuring ? 'Clic en el primer punto' : ''));
   }, undefined, () => setHint('No se pudo abrir el modelo de este escaneo.'));
 }
 // ---------- vista foto-realista (Gaussian Splatting): se ve como las fotos; se mide sobre la malla
@@ -1107,7 +1114,7 @@ async function loadScans() {
           actions.append(v3);
         }
         const rp = el('button', { className: 'btn', type: 'button', textContent: 'Crear el modelo de nuevo' });
-        rp.title = 'Vuelve a calcular el modelo con lo que mandó el iPhone (por ejemplo, después de calibrar la escala)';
+        rp.title = 'Vuelve a calcular el modelo con lo que mandó el iPhone';
         rp.onclick = async () => {
           const r = await post('/api/reprocesar', { carpeta: s.carpeta });
           rp.textContent = r.ok ? 'Creando… (unos minutos)' : r.mensaje; rp.disabled = true;

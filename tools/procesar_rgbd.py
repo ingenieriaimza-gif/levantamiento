@@ -49,9 +49,13 @@ def rumbo_de_paredes(mesh):
     superficies verticales (paredes, muebles), ponderadas por área; se toma el giro menor (de -45° a 45°)."""
     m = o3d.geometry.TriangleMesh(mesh)
     m.compute_triangle_normals()
-    N = np.asarray(m.triangle_normals)
     V, F = np.asarray(m.vertices), np.asarray(m.triangles)
     area = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1) / 2
+    return rumbo_de_normales(np.asarray(m.triangle_normals), area)
+
+
+def rumbo_de_normales(N, area):
+    """Lo mismo a partir de normales sueltas (N×3) con su peso (área)."""
     vert = np.abs(N[:, 1]) < 0.25                       # superficies verticales (Y es arriba en ARKit)
     if vert.sum() < 100:
         return 0.0
@@ -239,7 +243,10 @@ def cargar_medidas(dirs):
             if os.path.exists(p):
                 try:
                     with open(p, encoding="utf-8") as f:
-                        out += [m for m in json.load(f).get("medidas", []) if "a" in m and "b" in m]
+                        j = json.load(f)
+                    # las hechas sobre un modelo terminado están en sus coordenadas, no en las de ARKit
+                    if j.get("sistema") != "modelo":
+                        out += [m for m in j.get("medidas", []) if "a" in m and "b" in m]
                 except (OSError, ValueError):
                     pass
                 break
@@ -747,6 +754,31 @@ def write_e57(path, pts, cols):
     e.close()
 
 
+def _fijar_sistema(args, A_Z, origen_mm, vertices, scale):
+    """Si el escaneo todavía no tenía sistema (no se hizo la nube), se fija con la malla y queda guardado. Si tiene
+    una nube de una versión anterior (metros, ejes de ARKit), se pasa al mismo sistema. Devuelve el origen (mm)."""
+    import marco
+    R = A_Z[:3, :3]
+    if origen_mm is None:
+        if not len(vertices):
+            return None
+        origen_mm = marco.centro_de(vertices @ R.T * 1000.0)
+        mano = False
+        try:
+            with open(os.path.join(args.sistema, "meta.json"), encoding="utf-8") as f:
+                mano = json.load(f).get("modo") == "mano"
+        except (OSError, ValueError, AttributeError):
+            pass
+        marco.guardar(args.sistema, R, origen_mm, mano=mano)
+    nube = os.path.join(args.salida, "nube.ply")
+    if os.path.exists(nube) and not marco.ply_en_cad(nube):
+        vieja = o3d.io.read_point_cloud(nube)
+        cad = marco.a_cad(np.asarray(vieja.points), R, origen_mm, scale)
+        marco.escribir_ply(nube, cad, np.asarray(vieja.colors))
+        log("La nube se pasó al mismo sistema de coordenadas que la malla.")
+    return origen_mm
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fusión RGB-D de la app 3D")
     ap.add_argument("entradas", nargs="+", help="partes .zip o carpetas del paquete")
@@ -773,6 +805,8 @@ def main():
                          "desde la última etapa terminada")
     ap.add_argument("--desde-cero", action="store_true", help="descartar el avance guardado y empezar de nuevo")
     ap.add_argument("--pagina-textura", type=int, default=4096, help="tamaño de cada página de textura")
+    ap.add_argument("--sistema", default=None,
+                    help="carpeta del escaneo: usa (o fija) su sistema de coordenadas y su corrección de escala (marco.py)")
     ap.add_argument("--escala-textura", type=float, default=1.0,
                     help="reduce las fotos en la textura (p. ej. 0.5 para un modelo ligero para el iPhone)")
     ap.add_argument("--sin-alinear", action="store_true", help="no corregir la deriva del iPhone")
@@ -952,6 +986,19 @@ def main():
             real, measured = args.escala
             scale = real / measured
             log(f"Calibración de escala: ×{scale:.5f}")
+        # sistema de coordenadas del escaneo (el que ya usa la nube) y la corrección de escala acumulada
+        R_sistema, origen_mm = None, None
+        if args.sistema:
+            import marco
+            k = marco.escala(args.sistema)
+            if k != 1.0:
+                scale *= k
+                log(f"Corrección de escala del escaneo: ×{k:.5f}")
+            guardado = marco.leer(args.sistema)
+            if guardado:
+                R_sistema, origen_mm = guardado[0], guardado[1]
+                A_Z = np.eye(4)
+                A_Z[:3, :3] = R_sistema
         if todos:
             pcd, _ = pcd.remove_statistical_outlier(nb_neighbors=16, std_ratio=2.5)
 
@@ -974,7 +1021,8 @@ def main():
             _poner_poses(fotos_hr, datos["T_hr"])
             if fotos_hr:
                 kf = kf + fotos_hr
-            A_Z = np.array(datos["A_Z"], float)
+            if R_sistema is None:
+                A_Z = np.array(datos["A_Z"], float)
             tex_dmax, target_tex, verif = datos["tex_dmax"], datos["target"], datos["verif"]
             log(f"Se continúa donde se quedó: la malla para las fotos ya estaba hecha ({len(tex_mesh.triangles):,} "
                 "triángulos); se pasa directo a poner las fotos.")
@@ -1061,7 +1109,8 @@ def main():
                     tex_mesh.compute_vertex_normals()
                     target_tex = len(tex_mesh.triangles) + 1
                     del fuera, dentro
-            if not solo and os.environ.get("LEVANTA_ESCUADRAR", "1") != "0" and len(tex_mesh.triangles):
+            if R_sistema is None and not solo and os.environ.get("LEVANTA_ESCUADRAR", "1") != "0" \
+                    and len(tex_mesh.triangles):
                 phi = rumbo_de_paredes(tex_mesh)       # con la malla final que se entrega
                 A_Z = Y_UP_TO_Z_UP @ giro_vertical(phi)        # paredes paralelas a los ejes X e Y
                 log(f"Escuadrado: el escaneo estaba girado {np.degrees(phi):.2f}° respecto a sus paredes; se endereza")
@@ -1098,6 +1147,8 @@ def main():
                 ext_final = (Vt.min(0), Vt.max(0)) if len(Vt) else (np.zeros(3), np.zeros(3))
                 del Vt
                 mesh = None
+            if args.sistema:
+                origen_mm = _fijar_sistema(args, A_Z, origen_mm, np.asarray(holder[0].vertices), scale)
             gc.collect()
             comparar = None
             if args.comparar:
@@ -1108,7 +1159,8 @@ def main():
                                     target_triangles=target_tex, max_paginas=pf["paginas"], avance_ck=ck,
                                     page_size=args.pagina_textura,
                                     texture_scale=args.escala_textura,
-                                    to_z_up=A_Z, scale=scale)
+                                    to_z_up=A_Z, scale=scale,
+                                    origen_mm=None if origen_mm is None else origen_mm * scale)
 
         if verif:
             renglones = texto_verificacion(verif)
@@ -1122,9 +1174,13 @@ def main():
             except OSError as e:
                 log(f"  (no se pudo guardar la verificación: {e})")
 
-        # A Z arriba + escala
+        # A Z arriba + escala (y el origen del sistema del escaneo, si lo hay)
+        if args.sistema and origen_mm is None and mesh is not None:
+            origen_mm = _fijar_sistema(args, A_Z, origen_mm, np.asarray(mesh.vertices), scale)
         M = A_Z.copy()
         M[:3, :3] *= scale
+        if origen_mm is not None:
+            M[:3, 3] = -origen_mm * scale / 1000.0
         if pcd is not None:
             pcd.transform(M)
         out = lambda n: os.path.join(args.salida, n)
@@ -1193,7 +1249,8 @@ def main():
             f"Nube: {len(pts):,} puntos",
             f"Malla: {len(mesh.triangles):,} triángulos (STL: {len(stl.triangles):,})",
             f"Extensión (X × Y × Z): {hi[0] - lo[0]:.3f} × {hi[1] - lo[1]:.3f} × {hi[2] - lo[2]:.3f} m",
-            "Sistema: Z hacia arriba; STL y OBJ en milímetros (nube en metros). Origen: donde arrancó el escaneo.",
+            "Sistema: Z hacia arriba; STL y OBJ en milímetros (nube en metros). Origen: "
+            + ("centro en X e Y, piso en Z = 0." if origen_mm is not None else "donde arrancó el escaneo."),
             "Para medir e interferencias exactas: malla_solidworks.stl (solo lecturas de alta confianza).",
             *([f"Piezas enfocadas: {len(zonas)}; reconstruidas a 2 mm: {len(zonas_det)} "
                f"({n_detalle:,} triángulos de detalle)."] if zonas else []),

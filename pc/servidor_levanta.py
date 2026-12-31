@@ -488,14 +488,14 @@ class Server:
                             d = os.path.realpath(os.path.join(root, str(carpeta)))
                             if d.startswith(root + os.sep) and os.path.isdir(d):
                                 with open(os.path.join(d, "medidas_iphone.json"), "w", encoding="utf-8") as f:
-                                    json.dump({"medidas": meds}, f)
+                                    json.dump({"medidas": meds, "sistema": "modelo"}, f)
                                 await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone",
                                                                              "carpeta": os.path.basename(d)}), phone=False)
                             continue
                         self.phone_measures = meds
                         if self.session is not None:
                             with open(os.path.join(self.session.dir, "medidas_iphone.json"), "w", encoding="utf-8") as f:
-                                json.dump({"medidas": meds}, f)
+                                json.dump({"medidas": meds, "sistema": "arkit"}, f)
                         await self.broadcast(pack(MSG_MEASURES_OUT, {"medidas": meds, "origen": "iphone"}), phone=False)
                     elif kind == MSG_DISCARD and self.session is not None:
                         sess = self.session
@@ -667,7 +667,7 @@ class Server:
                 "diagnostico": self.status.get("diagnostico"), "cancelando": self.cancelado,
                 "salida": list(self.salida_viva)}
 
-    async def final_processing(self, sdir, escala=None, desde_cero=False, tipo="malla"):
+    async def final_processing(self, sdir, desde_cero=False, tipo="malla"):
         self.status["procesando"] = True
         self.cancelado = False
         self.salida_viva.clear()
@@ -693,9 +693,10 @@ class Server:
              # triángulos, texturas y vóxel final los decide procesar_rgbd según la RAM de la PC y el tamaño
              # del espacio (tools/perfil.py); el avance se guarda para continuar si se cancela o falla
              "--avance", os.path.join(sdir, "avance"),
-             "--verificacion", os.path.join(sdir, "verificacion.txt")]
+             "--verificacion", os.path.join(sdir, "verificacion.txt"),
+             "--sistema", sdir]       # mismas coordenadas que la nube, y la corrección de escala si la hay
             + (["--desde-cero"] if desde_cero else [])
-            + (["--comparar", os.path.join(sdir, "comparacion")] if self.modo_prueba() else []) + (["--escala", str(escala), "1"] if escala else [])
+            + (["--comparar", os.path.join(sdir, "comparacion")] if self.modo_prueba() else [])
             + (["--ia"] if usar_ia else []),
         ]
         # solo el modelo para Navisworks (FBX) y SolidWorks (3MF); sin vista foto-realista (tardaba mucho)
@@ -737,7 +738,7 @@ class Server:
                     pass
         self._reg_escaneo = reg
         reg(f"--- creación de {nombre_cosa} · {os.path.basename(sdir)} · {os.cpu_count()} núcleos · IA: {'sí' if usar_ia else 'no'} ---")
-        _sin_ruta = {"--salida", "--verificacion", "--comparar", "--avance"}
+        _sin_ruta = {"--salida", "--verificacion", "--comparar", "--avance", "--sistema"}
         reg("opciones: " + " ".join(x for x in cmds[0][6:] if x not in _sin_ruta and not (os.path.isabs(x) or os.sep in x)))
         etapa_prev = None
         proc = None

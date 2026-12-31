@@ -25,8 +25,9 @@ def _arr(vals, fmt, per_line=2000):
     return len(flat), ",\n\t\t\t\t".join(lines)
 
 
-def write_fbx(path, parts):
-    """FBX 7.4 en texto. Las texturas van como archivos .jpg junto al .fbx (mismo nombre relativo)."""
+def write_fbx(path, parts, centrar=True):
+    """FBX 7.4 en texto. Las texturas van como archivos .jpg junto al .fbx (mismo nombre relativo).
+    centrar=False: los vértices ya vienen en el sistema del escaneo (marco.py) y no se mueven."""
     out = []
     w = out.append
     w("; FBX 7.4.0 project file")
@@ -49,11 +50,11 @@ def write_fbx(path, parts):
     w("\t}")
     w("}")
     n = len(parts)
-    # Un solo objeto "Escaneo" que agrupa todas las páginas, centrado en el origen (X,Y al centro, piso en Z=0):
+    # Un solo objeto "Escaneo" que agrupa todas las páginas, en el origen (X,Y al centro, piso en Z=0):
     # en Navisworks se selecciona completo y se puede mover/girar como una sola pieza.
     allv = np.vstack([p_[1] for p_ in parts]) if parts else np.zeros((1, 3))
     lo, hi = allv.min(0), allv.max(0)
-    centro = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]])
+    centro = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) if centrar else np.zeros(3)
     parts = [(pg, v - centro, f, uv, tex) for pg, v, f, uv, tex in parts]
     gid_raiz = 999_999
     w("Definitions:  {")

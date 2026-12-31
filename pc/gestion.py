@@ -336,6 +336,7 @@ class Gestion:
         self.server = server
         self.root = root
         self.busy = None
+        self._candado_escala = asyncio.Lock()
 
     # ---------------------------------------------------------- carpeta de escaneos
 
@@ -521,12 +522,9 @@ class Gestion:
         return web.FileResponse(p, headers={"Cache-Control": "no-cache"})
 
     async def tel_medidas(self, request):
+        import marco
         d = self._safe(request.match_info["carpeta"])
-        try:
-            with open(os.path.join(d, "medidas_iphone.json"), encoding="utf-8") as f:
-                return web.json_response(json.load(f))
-        except (OSError, ValueError):
-            return web.json_response({"medidas": []})
+        return web.json_response(marco.medidas_iphone(d) or {"medidas": []})
 
     def _safe(self, rel):
         p = os.path.realpath(os.path.join(self.root, rel or ""))
@@ -583,14 +581,41 @@ class Gestion:
             # el iPhone se desconectó (o se cerró la app) sin terminar: se cierra aquí y se crea el modelo con lo recibido
             self.server.session = None
             await asyncio.get_running_loop().run_in_executor(self.server.pool, sess.close)
-        escala = data.get("escala")
-        try:
-            escala = float(escala) if escala else None
-        except (TypeError, ValueError):
-            escala = None
-        self.server.lanzar(self.server.final_processing(d, escala=escala, desde_cero=bool(data.get("desde_cero")),
-                                                        tipo=tipo))
+        self.server.lanzar(self.server.final_processing(d, desde_cero=bool(data.get("desde_cero")), tipo=tipo))
         return web.json_response({"ok": True})
+
+    async def escalar(self, request):
+        """Corrige la escala de un escaneo (nube, FBX, STEP y medidas) sin volver a procesarlo."""
+        data = await request.json()
+        d = self._safe(data.get("carpeta", ""))
+        if os.path.normpath(d) == os.path.normpath(os.path.realpath(self.root)) or not os.path.isdir(d):
+            return web.json_response({"ok": False, "mensaje": "No se encontró el escaneo"})
+        sess = self.server.session
+        if self.server.status.get("procesando") or (sess is not None
+                                                    and os.path.realpath(sess.dir) == os.path.realpath(d)):
+            return web.json_response({"ok": False, "mensaje": "La PC está ocupada con un escaneo; inténtalo cuando termine"})
+        try:
+            factor = float(data.get("factor"))
+        except (TypeError, ValueError):
+            factor = 0.0
+        if not 0.5 <= factor <= 2.0:
+            return web.json_response({"ok": False, "mensaje": "La medida real y la del modelo difieren demasiado: "
+                                      "revisa que esté en milímetros y que los puntos sean los correctos"})
+        if abs(factor - 1) < 1e-5:
+            return web.json_response({"ok": True, "mensaje": "El modelo ya está a esa escala", "factor": 1.0})
+        import escalar
+        # ni dos correcciones a la vez, ni mientras se prepara la copia del iPhone (lee el mismo FBX)
+        async with self._candado_escala, self.server.__dict__.setdefault("_iphone_lock", asyncio.Lock()):
+            try:
+                hechos = await asyncio.get_running_loop().run_in_executor(None, escalar.aplicar, d, factor)
+            except PermissionError:
+                return web.json_response({"ok": False, "mensaje": "No se corrigió la escala: otro programa tiene abierto "
+                                          "uno de los archivos (SolidWorks, Navisworks…). Ciérralo y vuelve a intentarlo."})
+            except (ValueError, OSError) as e:
+                return web.json_response({"ok": False, "mensaje": f"No se pudo corregir la escala: {e}"})
+        mensaje = f"Escala corregida ×{factor:.5f} ({', '.join(hechos)})"
+        await self.server.send_status(mensaje)
+        return web.json_response({"ok": True, "mensaje": mensaje, "factor": factor})
 
     # ---------------------------------------------------------- actualizaciones
 
@@ -732,15 +757,16 @@ class Gestion:
     async def modelo(self, request):
         d = self._safe(request.match_info["carpeta"])
         p = os.path.join(d, "resultado", "modelo_texturizado.glb")
-        if not os.path.exists(p):
-            # escaneos creados antes del GLB: se prepara para el visor a partir del FBX de Navisworks (una sola vez)
-            fbx = os.path.join(d, "resultado", "obj", "modelo_navisworks.fbx")
+        fbx = os.path.join(d, "resultado", "obj", "modelo_navisworks.fbx")
+        viejo = os.path.exists(p) and os.path.exists(fbx) and os.path.getmtime(p) + 60 < os.path.getmtime(fbx)
+        if not os.path.exists(p) or viejo:
+            # se prepara para el visor a partir del FBX de Navisworks (una vez; otra si el FBX se corrigió)
             if not os.path.exists(fbx):
                 raise web.HTTPNotFound(text="Este escaneo no tiene modelo procesado")
             error = await self._fbx_a_glb(fbx, p)
             if error:
                 raise web.HTTPInternalServerError(text=error)
-        return web.FileResponse(p)
+        return web.FileResponse(p, headers={"Cache-Control": "no-cache"})   # puede cambiar al corregir la escala
 
     async def nube(self, request):
         """La nube de puntos para el visor: [n u32][xyz float32][rgb u8]."""
@@ -751,9 +777,13 @@ class Gestion:
         def leer():
             import numpy as np
             import open3d as o3d
+            import marco
             n = o3d.io.read_point_cloud(p)
             paso = max(1, -(-len(n.points) // 1_500_000))       # más puntos solo vuelven lento el visor
-            xyz = np.asarray(n.points)[::paso].astype("<f4")
+            pts = np.asarray(n.points)[::paso]
+            if marco.ply_en_cad(p):                             # mm, Z arriba -> como el modelo del visor
+                pts = marco.a_visor(pts)
+            xyz = pts.astype("<f4")
             rgb = (np.asarray(n.colors)[::paso] * 255).round().astype(np.uint8)
             return len(xyz).to_bytes(4, "little") + xyz.tobytes() + rgb.tobytes()
         cuerpo = await asyncio.get_running_loop().run_in_executor(None, leer)
@@ -847,19 +877,17 @@ class Gestion:
         return web.json_response({"ok": True})
 
     async def medidas_get(self, request):
+        import marco
         d = self._safe(request.match_info["carpeta"])
         out = {"escala": 1.0, "medidas": []}
-        for fn in ("medidas.json", "medidas_iphone.json"):
-            try:
-                with open(os.path.join(d, fn), encoding="utf-8") as f:
-                    data = json.load(f)
-                if fn == "medidas.json":
-                    out.update(data)
-                else:
-                    known = {m.get("id") for m in out["medidas"]}
-                    out["medidas"] += [m for m in data.get("medidas", []) if m.get("id") not in known]
-            except (OSError, ValueError):
-                pass
+        try:
+            with open(os.path.join(d, "medidas.json"), encoding="utf-8") as f:
+                out.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+        known = {m.get("id") for m in out["medidas"]}
+        data = marco.medidas_iphone(d) or {}            # en las coordenadas del modelo
+        out["medidas"] += [m for m in data.get("medidas", []) if m.get("id") not in known]
         return web.json_response(out)
 
     async def medidas_set(self, request):
@@ -1165,6 +1193,7 @@ class Gestion:
         app.router.add_get("/api/escaneos", self.escaneos)
         app.router.add_post("/api/abrir", self.abrir)
         app.router.add_post("/api/reprocesar", self.reprocesar)
+        app.router.add_post("/api/escala", self.escalar)
         app.router.add_post("/api/borrar", self.borrar)
         app.router.add_get("/api/version", self.version)
         app.router.add_get("/api/actualizaciones", self.buscar)

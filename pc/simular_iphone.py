@@ -11,6 +11,8 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("paquete"); ap.add_argument("--url", default="ws://127.0.0.1:8765/ws")
     ap.add_argument("--fps", type=float, default=8.0)
+    ap.add_argument("--medida", type=float, nargs=6, default=None, metavar="N",
+                    help="además manda una medida hecha al escanear: dos puntos (m) en el mundo de ARKit")
     a = ap.parse_args()
     meta = json.load(open(os.path.join(a.paquete, "meta.json")))
     frames = [json.loads(l) for l in open(os.path.join(a.paquete, "frames.jsonl")) if l.strip()]
@@ -35,6 +37,9 @@ async def main():
                 h = {**fr, "dw": meta["depthWidth"], "dh": meta["depthHeight"], "kf": n % 2 == 0,
                      "nj": len(jpg), "nd": len(dep), "nc": len(con)}
                 await ws.send_bytes(pack(1, h, jpg + dep + con))
+                if a.medida and n == len(frames) // 2:
+                    await ws.send_bytes(pack(5, {"medidas": [{"id": "sim1", "nombre": "Prueba",
+                                                              "a": a.medida[:3], "b": a.medida[3:]}]}))
                 await asyncio.sleep(max(0, (n + 1) / a.fps - (time.time() - t0)))
             await asyncio.sleep(3)
             await ws.send_bytes(pack(3, {}))

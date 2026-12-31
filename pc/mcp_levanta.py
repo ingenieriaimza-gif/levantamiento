@@ -195,7 +195,13 @@ def t_escaneo(a):
     out = dict(_resumen(os.path.basename(d)))
     out["verificacion_txt"] = _leer(os.path.join(base, "verificacion.txt"))
     out["comparacion"] = _leer_json(os.path.join(base, "comparacion", "comparacion.json"))
-    out["medidas_iphone"] = _leer_json(os.path.join(d, "medidas_iphone.json"))
+    try:
+        if TOOLS not in sys.path:
+            sys.path.insert(0, TOOLS)
+        import marco
+        out["medidas_iphone"] = marco.medidas_iphone(d)      # en las mismas coordenadas que el modelo
+    except ImportError:
+        out["medidas_iphone"] = _leer_json(os.path.join(d, "medidas_iphone.json"))
     out["error"] = _leer(os.path.join(base, "resultado", "error.txt"))
     if a.get("prueba"):
         out["registro"] = _cola(os.path.join(base, "registro.txt"), int(a.get("lineas", 60)))
