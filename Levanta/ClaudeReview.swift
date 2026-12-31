@@ -306,8 +306,8 @@ struct ClaudeReviewSheet: View {
             Section { Text(error).foregroundStyle(.red) }
         }
         Section {
-            LabeledContent("Ya se vio", value: m.seen.isEmpty ? "—" : m.seen.joined(separator: ", "))
-            LabeledContent("Falta ver", value: m.missing.isEmpty ? "Nada" : m.missing.joined(separator: ", "))
+            InfoRow("Ya se vio", m.seen.isEmpty ? "—" : m.seen.joined(separator: ", "), stacked: true)
+            InfoRow("Falta ver", m.missing.isEmpty ? "Nada" : m.missing.joined(separator: ", "), stacked: true)
         } header: {
             Text("Lados del objeto")
         } footer: {

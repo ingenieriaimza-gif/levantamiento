@@ -413,6 +413,11 @@ final class PCLink: NSObject, ObservableObject, URLSessionWebSocketDelegate {
 
     var demoScans: [PCScan]?
 
+    func demoAppUpdate() {
+        pcAppBuild = PCLink.ownBuild + 7
+        pcAppVersion = "0.9.8"
+    }
+
     func demoState(connected: Bool, frames: Int, processing: Bool, progress: Double?) {
         lock.lock(); connectedFlag = connected; lock.unlock()
         state = connected ? .connected("192.168.1.20:8765") : .searching

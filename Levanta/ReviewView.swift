@@ -87,9 +87,11 @@ struct ReviewView: View {
                         measure.active = measuring
                     } label: {
                         Label("Medir", systemImage: "ruler")
+                            .lineLimit(1)
+                            .fixedSize()
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14)
-                            .frame(height: 40)
+                            .frame(minHeight: 44)
                             .background(measuring ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.regularMaterial),
                                         in: Capsule(style: .continuous))
                             .overlay(Capsule(style: .continuous)
@@ -100,13 +102,16 @@ struct ReviewView: View {
                     .disabled(content == nil && !isPhoto)
                     .sensoryFeedback(.selection, trigger: measuring)
                     Button("Cerrar") { dismiss() }
+                        .lineLimit(1)
+                        .fixedSize()
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
-                        .frame(height: 40)
+                        .frame(minHeight: 44)
                         .hudCapsule()
                         .buttonStyle(PressableStyle())
                         .foregroundStyle(.primary)
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)      // como las barras de iOS
 
                 Spacer()
 
@@ -134,6 +139,7 @@ struct ReviewView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .foregroundStyle(.white)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)      // como la barra de la cámara: crece, pero sin salirse
         }
         .onAppear(perform: start)
         .onDisappear {
@@ -154,8 +160,8 @@ struct ReviewView: View {
 
     private var sourceTitle: String {
         switch source {
-        case .photo(let m): return "Foto-realista · \(m.nombre)"
-        case .final(let m): return "Modelo final · \(m.nombre)"
+        case .photo: return "Foto-realista"
+        case .final: return "Modelo final"
         case .live: return "En vivo (PC)"
         case .cloud: return "Nube del iPhone"
         case nil: return "Revisar 3D"
@@ -182,18 +188,50 @@ struct ReviewView: View {
             if engine.pointCount > 0 { Button(engine.pcCapture ? "Mapa de recorrido (iPhone)" : "Nube de puntos") { select(.cloud) } }
         } label: {
             HStack(spacing: 4) {
-                Text(sourceTitle).lineLimit(1)
+                Text(sourceTitle).lineLimit(1).minimumScaleFactor(0.8)
                 Image(systemName: "chevron.down").font(.caption2)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .hudCapsule()
             .foregroundStyle(.primary)
         }
     }
 
+    /// Solo para las capturas de pantalla de prueba (ver DemoMode): no se usa en la app normal.
+    private func demoStart() {
+        let model = PCLink.PCModel(carpeta: "demo", nombre: "Skid compresor", fecha: "26 dic, 09:10",
+                                   version: 1, mb: 84, foto: false)
+        models = [model]
+        source = .final(model)
+        loadID += 1
+        let a: [NSNumber] = [-0.9, 0.47, -0.3]
+        let b: [NSNumber] = [0.9, 0.47, -0.3]
+        finalMeasure.load([["a": a, "b": b, "nombre": "iPhone 1"]])
+        if let mesh = try? StlReader.read(url: DemoMode.sampleSTL), let geometry = MeshGeometry.geometry(mesh) {
+            let node = SCNNode(geometry: geometry)
+            let ambient = SCNNode()
+            ambient.light = SCNLight()
+            ambient.light?.type = .ambient
+            ambient.light?.intensity = 450
+            let sun = SCNNode()
+            sun.light = SCNLight()
+            sun.light?.type = .directional
+            sun.light?.intensity = 650
+            sun.eulerAngles = SCNVector3(-0.9, 0.5, 0)
+            node.addChildNode(ambient)
+            node.addChildNode(sun)
+            show(node, tris: mesh.triangleCount, id: loadID)
+        }
+        if DemoMode.scene == "revisar-medir" {
+            measuring = true
+            finalMeasure.active = true
+        }
+    }
+
     private func start() {
+        if DemoMode.isOn { demoStart(); return }
         engine.setReviewing(true)       // la sesión de seguimiento sigue viva; solo se dejan de sumar puntos mientras miras
         engine.measure.onChange = { [weak engine] list in engine?.sendMeasures(list) }
         // Los modelos finales vienen de la PC en una versión ligera hecha para el iPhone (texturas reducidas,
@@ -351,7 +389,7 @@ struct ReviewView: View {
     private var sourceNote: String {
         switch source {
         case .photo: return ""
-        case .final: return "Modelo final de la PC con fotos (\(triangles / 1000) k triángulos). Es el más exacto para medir."
+        case .final: return "Modelo final de la PC con fotos (\(triangles >= 1000 ? "\(triangles / 1000) mil" : "\(triangles)") triángulos). Es el más exacto para medir."
         case .live: return "Vista en vivo de la PC (resolución de 1 cm). Para medir con exactitud usa el modelo final."
         case .cloud:
             return engine.pcCapture
@@ -365,7 +403,7 @@ struct ReviewView: View {
         Button(title) { view = cam; cameraToken += 1 }
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 16)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .background(view == cam ? Color.white.opacity(0.28) : Color.white.opacity(0.1), in: Capsule(style: .continuous))
             .buttonStyle(PressableStyle())
             .sensoryFeedback(.selection, trigger: view)

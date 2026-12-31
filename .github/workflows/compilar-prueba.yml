@@ -155,8 +155,8 @@ jobs:
       matrix:
         include:
           - grupo: a
-            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja"
-            grandes: "escaneando-iphone-abierto"
+            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja revisar-3d revisar-medir modelo-creando modelo-listo version-nueva"
+            grandes: "escaneando-iphone-abierto modelo-listo revisar-medir"
           - grupo: b
             escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara objeto-encuadrar objeto-caja-abierto revision revision-sin-clave mano"
             grandes: "reubicar escaneos objeto-caja-abierto mano"

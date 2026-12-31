@@ -46,9 +46,10 @@ struct PhoneFinishButton: View {
         Button {
             confirm = true
         } label: {
-            Label("Terminar y crear el STEP en el iPhone", systemImage: "cube.fill")
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            Label("Terminar y crear el STEP", systemImage: "cube.fill")
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HUDProminentButtonStyle())
@@ -179,17 +180,17 @@ struct PhoneModelSheet: View {
                     }
                 }
                 Section {
-                    LabeledContent("Archivo", value: out.stepURL.deletingPathExtension().lastPathComponent)
+                    InfoRow("Nombre", ScanName.title(out.stepURL))
                     if out.detail == .object, out.stlURL != nil {
-                        LabeledContent("Caras del STL", value: countText(out.stlFaces) + " (máximo detalle)")
-                        LabeledContent("Caras del STEP", value: countText(out.faces) + " (ligero, abre rápido)")
+                        InfoRow("Caras del STL", countText(out.stlFaces) + " (máximo detalle)")
+                        InfoRow("Caras del STEP", countText(out.faces) + " (ligero, abre rápido)")
                     } else {
-                        LabeledContent("Caras", value: countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
+                        InfoRow("Caras", countText(out.faces) + " (detalle \(out.detail.title.lowercased()))")
                     }
-                    LabeledContent("Archivo STEP", value: sizeText(out.bytes))
-                    if out.stlURL != nil { LabeledContent("Archivo STL", value: sizeText(out.stlBytes)) }
-                    LabeledContent("Tamaño", value: out.dimensions)
-                    LabeledContent("Precisión del vóxel", value: String(format: "%.1f mm", out.voxelMM))
+                    InfoRow("Archivo STEP", sizeText(out.bytes))
+                    if out.stlURL != nil { InfoRow("Archivo STL", sizeText(out.stlBytes)) }
+                    InfoRow("Tamaño", out.dimensions)
+                    InfoRow("Precisión del vóxel", String(format: "%.1f mm", out.voxelMM))
                 } header: {
                     Text("Modelo")
                 } footer: {

@@ -164,6 +164,26 @@ enum DemoMode {
             engine.trackingHint = "Mueve el iPhone despacio para empezar."
         case "escaneos-vacio":
             link.demoScans = []
+        case "modelo-creando":
+            engine.processMode = .phone
+            engine.pointCount = 640_000
+            engine.keyframeCount = 96
+            engine.modeler.demo(phase: .running, progress: 0.42, stage: "Fusionando la profundidad (vista 40 de 96)",
+                                output: nil, preview: nil)
+        case "modelo-listo":
+            engine.processMode = .phone
+            engine.pointCount = 640_000
+            engine.keyframeCount = 96
+            let stl = sampleSTL
+            let out = PhoneModeler.Output(
+                stepURL: stl.deletingPathExtension().appendingPathExtension("step"), stlURL: stl,
+                faces: 49_960, stlFaces: 49_960, bytes: 9_300_000, stlBytes: 2_500_000, voxelMM: 5.0,
+                dimensions: "2.00 × 1.20 × 0.95 m", detail: .normal, closedShells: 1, openShells: 0)
+            engine.modeler.demo(phase: .done, progress: 1, stage: "Listo", output: out,
+                                preview: try? StlReader.read(url: stl))
+        case "version-nueva":
+            engine.processMode = .pc
+            link.demoAppUpdate()
         case "sin-camara":
             engine.cameraDenied = true
         default:

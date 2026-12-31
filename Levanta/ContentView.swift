@@ -83,6 +83,7 @@ struct ContentView: View {
             showSettings = scene == "ajustes" || scene == "ajustes-grande"
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
             if scene.hasPrefix("revision") { claudeRequest = ClaudeRequest(directory: nil) }
+            if scene.hasPrefix("revisar") { review = ReviewRequest(model: nil) }
             demoViewer = scene == "visor"
             showHand = scene == "mano"
             Task { @MainActor in
@@ -218,26 +219,23 @@ struct ContentView: View {
     /// Avisos de lo que pasa en este momento (se van solos cuando deja de pasar).
     @ViewBuilder
     private var notices: some View {
+        // como en las apps de Apple: un solo aviso a la vez, el más importante
         VStack(spacing: 8) {
-            if engine.isScanning && engine.personInView {
-                HUDNotice(text: "Persona detectada: se ignora", symbol: "person.fill.xmark", tint: .cyan)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if engine.isScanning && engine.holdingStill && !engine.tooFast && engine.guide?.kind != .ready {
-                HUDNotice(text: "Sin movimiento: en pausa hasta que te muevas", symbol: "pause.circle.fill", tint: .secondary)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if engine.isScanning && engine.tooFast {
-                HUDNotice(text: "Más despacio para fotos nítidas", symbol: "tortoise.fill", tint: .orange)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
             if let msg = engine.statusMessage {
                 HUDNotice(text: msg, symbol: "exclamationmark.triangle.fill", tint: .yellow,
                           onDismiss: { engine.statusMessage = nil })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if let t = toast {
+            } else if let t = toast {
                 HUDNotice(text: t, symbol: "checkmark.circle.fill", tint: .green)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if engine.isScanning && engine.tooFast {
+                HUDNotice(text: "Más despacio para fotos nítidas", symbol: "tortoise.fill", tint: .orange)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if engine.isScanning && engine.holdingStill && engine.guide?.kind != .ready {
+                HUDNotice(text: "Sin movimiento: en pausa hasta que te muevas", symbol: "pause.circle.fill", tint: .secondary)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if engine.isScanning && engine.personInView {
+                HUDNotice(text: "Persona detectada: se ignora", symbol: "person.fill.xmark", tint: .cyan)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -283,7 +281,7 @@ struct ContentView: View {
     // MARK: Barra superior
 
     private var topBar: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 8))
@@ -292,6 +290,7 @@ struct ContentView: View {
                 Text(engine.trackingText)
                     .font(.footnote.weight(.medium))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 12)
             .frame(height: 36)
@@ -299,14 +298,14 @@ struct ContentView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Seguimiento: \(engine.trackingText)")
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
 
             HStack(spacing: 0) {
                 Button {
                     engine.colorMode = engine.colorMode == .coverage ? .real : .coverage
                 } label: {
                     Image(systemName: engine.colorMode == .coverage ? "checkmark.seal.fill" : "paintpalette.fill")
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.colorMode == .coverage ? "Ver color real" : "Ver cobertura")
@@ -317,7 +316,7 @@ struct ContentView: View {
                     engine.liveBackground = engine.liveBackground.next
                 } label: {
                     Image(systemName: engine.liveBackground.symbol)
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Fondo de la cámara: \(engine.liveBackground.title)")
@@ -330,7 +329,7 @@ struct ContentView: View {
                 } label: {
                     Image(systemName: engine.flashOnScan ? "bolt.fill" : "bolt.slash.fill")
                         .foregroundStyle(engine.flashOnScan ? Theme.accent : Color.primary)
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.flashOnScan ? "Flash al escanear: activado" : "Flash al escanear: apagado")
@@ -341,7 +340,7 @@ struct ContentView: View {
                     engine.showCloud.toggle()
                 } label: {
                     Image(systemName: engine.showCloud ? "circle.grid.3x3.fill" : "circle.grid.3x3")
-                        .frame(width: 40, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(engine.showCloud ? "Ocultar nube" : "Mostrar nube")
@@ -1228,9 +1227,10 @@ struct PCFinishButton: View {
         Button {
             confirm = true
         } label: {
-            Label("Terminar y crear el modelo en la PC", systemImage: "checkmark.circle.fill")
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            Label("Terminar y crear el modelo", systemImage: "checkmark.circle.fill")
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HUDProminentButtonStyle())
