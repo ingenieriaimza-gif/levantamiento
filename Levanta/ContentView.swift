@@ -83,6 +83,7 @@ struct ContentView: View {
             showSettings = scene == "ajustes" || scene == "ajustes-grande"
             showScans = scene == "escaneos" || scene == "escaneos-vacio"
             if scene.hasPrefix("revision") { claudeRequest = ClaudeRequest(directory: nil) }
+            if scene.hasPrefix("revisar") { review = ReviewRequest(model: nil) }
             demoViewer = scene == "visor"
             showHand = scene == "mano"
             Task { @MainActor in

@@ -193,7 +193,39 @@ struct ReviewView: View {
         }
     }
 
+    /// Solo para las capturas de pantalla de prueba (ver DemoMode): no se usa en la app normal.
+    private func demoStart() {
+        let model = PCLink.PCModel(carpeta: "demo", nombre: "Skid compresor", fecha: "26 dic, 09:10",
+                                   version: 1, mb: 84, foto: false)
+        models = [model]
+        source = .final(model)
+        loadID += 1
+        let a: [NSNumber] = [-0.9, 0.47, -0.3]
+        let b: [NSNumber] = [0.9, 0.47, -0.3]
+        finalMeasure.load([["a": a, "b": b, "nombre": "iPhone 1"]])
+        if let mesh = try? StlReader.read(url: DemoMode.sampleSTL), let geometry = MeshGeometry.geometry(mesh) {
+            let node = SCNNode(geometry: geometry)
+            let ambient = SCNNode()
+            ambient.light = SCNLight()
+            ambient.light?.type = .ambient
+            ambient.light?.intensity = 450
+            let sun = SCNNode()
+            sun.light = SCNLight()
+            sun.light?.type = .directional
+            sun.light?.intensity = 650
+            sun.eulerAngles = SCNVector3(-0.9, 0.5, 0)
+            node.addChildNode(ambient)
+            node.addChildNode(sun)
+            show(node, tris: mesh.triangleCount, id: loadID)
+        }
+        if DemoMode.scene == "revisar-medir" {
+            measuring = true
+            finalMeasure.active = true
+        }
+    }
+
     private func start() {
+        if DemoMode.isOn { demoStart(); return }
         engine.setReviewing(true)       // la sesión de seguimiento sigue viva; solo se dejan de sumar puntos mientras miras
         engine.measure.onChange = { [weak engine] list in engine?.sendMeasures(list) }
         // Los modelos finales vienen de la PC en una versión ligera hecha para el iPhone (texturas reducidas,

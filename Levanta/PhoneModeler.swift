@@ -134,6 +134,16 @@ final class PhoneModeler: ObservableObject {
         lock.unlock()
     }
 
+    // MARK: Solo para las capturas de pantalla de prueba (ver DemoMode): no se usa en la app normal.
+
+    func demo(phase: Phase, progress: Double, stage: String, output: Output?, preview: TriMesh?) {
+        self.output = output
+        self.preview = preview
+        self.progress = progress
+        self.stage = stage
+        self.phase = phase
+    }
+
     // MARK: Control (hilo principal)
 
     var isRunning: Bool { phase == .running }
