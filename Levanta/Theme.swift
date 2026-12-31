@@ -248,8 +248,10 @@ struct HUDNotice: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
+                        .padding(.vertical, -9)
+                        .padding(.horizontal, -8)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cerrar aviso")
@@ -275,6 +277,35 @@ struct HealthBanner: View {
             }
         }
         .animation(.snappy(duration: 0.28), value: health.notice)
+    }
+}
+
+// MARK: - Renglón de dato
+
+/// Renglón «título — valor» de una lista, como en Ajustes. Con valores largos (`stacked`) o con la letra de accesibilidad
+/// el valor va debajo del título, para que no se parta a media palabra.
+struct InfoRow: View {
+    let title: String
+    let value: String
+    var stacked = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, _ value: String, stacked: Bool = false) {
+        self.title = title
+        self.value = value
+        self.stacked = stacked
+    }
+
+    var body: some View {
+        if stacked || typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(value).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            LabeledContent(title, value: value)
+        }
     }
 }
 

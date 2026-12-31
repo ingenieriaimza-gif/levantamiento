@@ -89,7 +89,7 @@ struct ReviewView: View {
                         Label("Medir", systemImage: "ruler")
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14)
-                            .frame(height: 40)
+                            .frame(minHeight: 44)
                             .background(measuring ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.regularMaterial),
                                         in: Capsule(style: .continuous))
                             .overlay(Capsule(style: .continuous)
@@ -102,7 +102,7 @@ struct ReviewView: View {
                     Button("Cerrar") { dismiss() }
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
-                        .frame(height: 40)
+                        .frame(minHeight: 44)
                         .hudCapsule()
                         .buttonStyle(PressableStyle())
                         .foregroundStyle(.primary)
@@ -134,6 +134,7 @@ struct ReviewView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .foregroundStyle(.white)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)      // como la barra de la cámara: crece, pero sin salirse
         }
         .onAppear(perform: start)
         .onDisappear {
@@ -154,8 +155,8 @@ struct ReviewView: View {
 
     private var sourceTitle: String {
         switch source {
-        case .photo(let m): return "Foto-realista · \(m.nombre)"
-        case .final(let m): return "Modelo final · \(m.nombre)"
+        case .photo: return "Foto-realista"
+        case .final: return "Modelo final"
         case .live: return "En vivo (PC)"
         case .cloud: return "Nube del iPhone"
         case nil: return "Revisar 3D"
@@ -187,7 +188,7 @@ struct ReviewView: View {
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .hudCapsule()
             .foregroundStyle(.primary)
         }
@@ -383,7 +384,7 @@ struct ReviewView: View {
     private var sourceNote: String {
         switch source {
         case .photo: return ""
-        case .final: return "Modelo final de la PC con fotos (\(triangles / 1000) k triángulos). Es el más exacto para medir."
+        case .final: return "Modelo final de la PC con fotos (\(triangles >= 1000 ? "\(triangles / 1000) mil" : "\(triangles)") triángulos). Es el más exacto para medir."
         case .live: return "Vista en vivo de la PC (resolución de 1 cm). Para medir con exactitud usa el modelo final."
         case .cloud:
             return engine.pcCapture
@@ -397,7 +398,7 @@ struct ReviewView: View {
         Button(title) { view = cam; cameraToken += 1 }
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 16)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .background(view == cam ? Color.white.opacity(0.28) : Color.white.opacity(0.1), in: Capsule(style: .continuous))
             .buttonStyle(PressableStyle())
             .sensoryFeedback(.selection, trigger: view)
