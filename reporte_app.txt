@@ -1,0 +1,80 @@
+01-02 19:40:01  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:40:09  PC: Conectado a 192.168.1.20:8765
+01-02 19:40:10  App en pantalla
+01-02 19:40:39  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:40:39  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:40:42  PC: Conectado a 192.168.1.20:8765
+01-02 19:40:42  App en pantalla
+01-02 19:41:48  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:41:48  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:41:50  PC: Conectado a 192.168.1.20:8765
+01-02 19:41:50  Empieza a escanear
+01-02 19:41:52  App en pantalla
+01-02 19:42:23  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:42:23  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:42:44  PC: Conectado a 192.168.1.20:8765
+01-02 19:42:44  Empieza a escanear
+01-02 19:42:45  App en pantalla
+01-02 19:43:11  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:43:11  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:43:13  PC: Conectado a 192.168.1.20:8765
+01-02 19:43:13  Empieza a escanear
+01-02 19:43:13  App en pantalla
+01-02 19:43:35  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:43:35  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:43:36  PC: Conectado a 192.168.1.20:8765
+01-02 19:43:36  Empieza a escanear
+01-02 19:43:36  App en pantalla
+01-02 19:43:57  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:43:57  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:43:59  PC: Conectado a 192.168.1.20:8765
+01-02 19:43:59  Empieza a escanear
+01-02 19:44:00  App en pantalla
+01-02 19:44:19  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:44:19  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:44:20  PC: Conectado a 192.168.1.20:8765
+01-02 19:44:20  Empieza a escanear
+01-02 19:44:20  App en pantalla
+01-02 19:44:37  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:44:37  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:44:39  PC: Conectado a 192.168.1.20:8765
+01-02 19:44:39  Empieza a escanear
+01-02 19:44:39  App en pantalla
+01-02 19:46:46  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:46:46  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:46:47  PC: Conectado a 192.168.1.20:8765
+01-02 19:46:47  Empieza a escanear
+01-02 19:46:48  App en pantalla
+01-02 19:48:40  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:48:40  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:48:41  PC: Conectado a 192.168.1.20:8765
+01-02 19:48:42  App en pantalla
+01-02 19:49:03  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:49:03  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:49:04  PC: Conectado a 192.168.1.20:8765
+01-02 19:49:05  App en pantalla
+01-02 19:49:25  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:49:25  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:49:26  PC: Conectado a 192.168.1.20:8765
+01-02 19:49:28  App en pantalla
+01-02 19:50:00  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:50:00  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:50:02  PC: Conectado a 192.168.1.20:8765
+01-02 19:50:04  App en pantalla
+01-02 19:50:24  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:50:24  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:50:25  PC: Conectado a 192.168.1.20:8765
+01-02 19:50:26  App en pantalla
+01-02 19:50:49  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:50:49  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:50:51  PC: Conectado a 192.168.1.20:8765
+01-02 19:50:51  Empieza a escanear
+01-02 19:50:51  App en pantalla
+01-02 19:51:11  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:51:11  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:51:13  PC: Conectado a 192.168.1.20:8765
+01-02 19:51:14  App en pantalla
+01-02 19:51:36  === Abre la app 0.9.9 (9) · x86_64 · iOS Version 26.2 (Build 23C54)
+01-02 19:51:36  !!! La vez anterior la app se cerró estando en pantalla (se cayó o la cerraste desde el selector)
+01-02 19:51:37  PC: Conectado a 192.168.1.20:8765
+01-02 19:51:38  App en pantalla
