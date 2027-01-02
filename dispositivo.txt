@@ -1,0 +1,2 @@
+runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-2 tipo=com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro udid=19542E52-A227-4FC5-BAE1-528B0062D2A7
+app=build_sim/Build/Products/Debug-iphonesimulator/Levanta.app

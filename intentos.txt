@@ -1,0 +1,16 @@
+reubicar listo_en=0s intentos=2
+procesando-pc listo_en=5s intentos=1
+ajustes-grande listo_en=19s intentos=1
+escaneos listo_en=7s intentos=1
+escaneos-vacio listo_en=7s intentos=1
+visor listo_en=7s intentos=1
+sin-camara listo_en=6s intentos=1
+objeto-encuadrar listo_en=6s intentos=1
+objeto-caja-abierto listo_en=6s intentos=1
+revision listo_en=7s intentos=1
+revision-sin-clave listo_en=7s intentos=1
+mano listo_en=6s intentos=1
+reubicar_letra-grande listo_en=6s intentos=2
+escaneos_letra-grande listo_en=7s intentos=1
+objeto-caja-abierto_letra-grande listo_en=6s intentos=1
+mano_letra-grande listo_en=7s intentos=1

@@ -1,0 +1,32 @@
+13089	0	UIKitApplication:com.levanta.lidar[a811][rb-legacy]
+--- reubicar
+16963	0	UIKitApplication:com.levanta.lidar[e650][rb-legacy]
+--- procesando-pc
+18837	0	UIKitApplication:com.levanta.lidar[c64b][rb-legacy]
+--- ajustes-grande
+20845	0	UIKitApplication:com.levanta.lidar[3227][rb-legacy]
+--- escaneos
+22221	0	UIKitApplication:com.levanta.lidar[079e][rb-legacy]
+--- escaneos-vacio
+23664	0	UIKitApplication:com.levanta.lidar[1f0c][rb-legacy]
+--- visor
+24750	0	UIKitApplication:com.levanta.lidar[3e03][rb-legacy]
+--- sin-camara
+25477	0	UIKitApplication:com.levanta.lidar[6269][rb-legacy]
+--- objeto-encuadrar
+28229	0	UIKitApplication:com.levanta.lidar[8d4b][rb-legacy]
+--- objeto-caja-abierto
+30466	0	UIKitApplication:com.levanta.lidar[b183][rb-legacy]
+--- revision
+31769	0	UIKitApplication:com.levanta.lidar[3ea5][rb-legacy]
+--- revision-sin-clave
+33075	0	UIKitApplication:com.levanta.lidar[30a3][rb-legacy]
+--- mano
+34404	0	UIKitApplication:com.levanta.lidar[5903][rb-legacy]
+--- reubicar_letra-grande
+36153	0	UIKitApplication:com.levanta.lidar[7f7e][rb-legacy]
+--- escaneos_letra-grande
+37029	0	UIKitApplication:com.levanta.lidar[1405][rb-legacy]
+--- objeto-caja-abierto_letra-grande
+39386	0	UIKitApplication:com.levanta.lidar[5443][rb-legacy]
+--- mano_letra-grande

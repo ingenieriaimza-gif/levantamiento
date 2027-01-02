@@ -1,0 +1,88 @@
+com.levanta.lidar: 13089
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_b.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_b.png
+com.levanta.lidar: 16963
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/procesando-pc.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/procesando-pc_b.png
+com.levanta.lidar: 18837
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/ajustes-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/ajustes-grande_b.png
+com.levanta.lidar: 20845
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos_b.png
+com.levanta.lidar: 22221
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos-vacio.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos-vacio_b.png
+com.levanta.lidar: 23664
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/visor.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/visor_b.png
+com.levanta.lidar: 24750
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/sin-camara.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/sin-camara_b.png
+com.levanta.lidar: 25477
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-encuadrar.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-encuadrar_b.png
+com.levanta.lidar: 28229
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-caja-abierto.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-caja-abierto_b.png
+com.levanta.lidar: 30466
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revision.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revision_b.png
+com.levanta.lidar: 31769
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revision-sin-clave.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revision-sin-clave_b.png
+com.levanta.lidar: 33075
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/mano.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/mano_b.png
+com.levanta.lidar: 34404
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_letra-grande_b.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reubicar_letra-grande_b.png
+com.levanta.lidar: 36153
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/escaneos_letra-grande_b.png
+com.levanta.lidar: 37029
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-caja-abierto_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/objeto-caja-abierto_letra-grande_b.png
+com.levanta.lidar: 39386
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/mano_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/mano_letra-grande_b.png
