@@ -1,0 +1,4 @@
+reposo listo_en=16s intentos=1
+revisar-objeto listo_en=3s intentos=1
+visor-nube listo_en=3s intentos=1
+revisar-objeto_letra-grande listo_en=25s intentos=1

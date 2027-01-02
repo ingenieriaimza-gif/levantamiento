@@ -1,0 +1,8 @@
+15611	0	UIKitApplication:com.levanta.lidar[d96a][rb-legacy]
+--- reposo
+18721	0	UIKitApplication:com.levanta.lidar[1782][rb-legacy]
+--- revisar-objeto
+20227	0	UIKitApplication:com.levanta.lidar[d584][rb-legacy]
+--- visor-nube
+24112	0	UIKitApplication:com.levanta.lidar[15c8][rb-legacy]
+--- revisar-objeto_letra-grande

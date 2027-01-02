@@ -1,0 +1,20 @@
+com.levanta.lidar: 15611
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reposo.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/reposo_b.png
+com.levanta.lidar: 18721
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revisar-objeto.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revisar-objeto_b.png
+com.levanta.lidar: 20227
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/visor-nube.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/visor-nube_b.png
+com.levanta.lidar: 24112
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revisar-objeto_letra-grande.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: capturas/revisar-objeto_letra-grande_b.png
