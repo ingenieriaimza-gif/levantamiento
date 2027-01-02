@@ -63,7 +63,7 @@ jobs:
           unzip -q pruebas_ios/objeto_sintetico.zip -d prueba/datos
           swiftc -O -wmo -o prueba/prueba_nube \
             Levanta/StepExport.swift Levanta/StlExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
-            Levanta/ObjectCrop.swift Levanta/ModelPipeline.swift Levanta/FineCloud.swift pruebas_ios/nube.swift \
+            Levanta/ObjectCrop.swift Levanta/ModelPipeline.swift Levanta/FineCloud.swift pruebas_ios/nube/main.swift \
             > prueba/compilacion_nube.log 2>&1
           c=$?
           echo "== compilación de la prueba de la nube (código $c) =="; head -n 60 prueba/compilacion_nube.log
@@ -110,7 +110,7 @@ jobs:
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           grep -E "error:" xcodebuild.log | sort -u | head -200 > errores.txt || true
-          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|StlExport|OpenInApp|MeshSimplifier|ScanEngine|ContentView|FocusZones|ObjectCrop|DemoPoints|DemoMode|LivePointStyle|Theme)\.swift" | sort -u | head -200 > avisos.txt || true
+          grep -E "warning:" xcodebuild.log | grep -E "/Levanta/(TSDFMesher|PhoneModeler|PhoneModelViews|ModelPipeline|StepExport|StlExport|OpenInApp|MeshSimplifier|ScanEngine|ContentView|FocusZones|ObjectCrop|DemoPoints|DemoMode|LivePointStyle|Theme|FineCloud|FineCloudViews|ReviewView|Measure)\.swift" | sort -u | head -200 > avisos.txt || true
           grep -E "BUILD (SUCCEEDED|FAILED)" xcodebuild.log > estado_build.txt || true
           echo "== errores =="; cat errores.txt
           echo "== avisos de los archivos nuevos =="; cat avisos.txt
@@ -168,11 +168,15 @@ jobs:
       matrix:
         include:
           - grupo: a
-            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja revisar-3d revisar-medir modelo-creando modelo-listo version-nueva revisar-objeto visor-nube"
-            grandes: "escaneando-iphone-abierto modelo-listo revisar-medir revisar-objeto"
+            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja revisar-3d revisar-medir modelo-creando modelo-listo version-nueva"
+            grandes: "escaneando-iphone-abierto modelo-listo revisar-medir"
           - grupo: b
             escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara objeto-encuadrar objeto-caja-abierto revision revision-sin-clave mano"
             grandes: "reubicar escaneos objeto-caja-abierto mano"
+          # la nube a detalle va aparte: es la única que calcula de verdad en el simulador
+          - grupo: c
+            escenas: "reposo revisar-objeto visor-nube"
+            grandes: "revisar-objeto"
     steps:
       - uses: actions/checkout@v4
 
@@ -236,6 +240,15 @@ jobs:
           xcrun simctl install "$UDID" "$APP" >> capturas/arranque.txt 2>&1
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 >> capturas/arranque.txt 2>&1
           DATOS=""
+          # ningún paso del simulador se puede quedar colgado para siempre
+          con_limite() {
+            local t=$1; shift
+            "$@" & local p=$!
+            ( sleep "$t"; kill -9 "$p" 2>/dev/null ) & local w=$!
+            wait "$p"; local c=$?
+            kill "$w" 2>/dev/null
+            return $c
+          }
           tomar() {
             # $1 = pantalla, $2 = nombre del archivo. La app deja un archivo "demo_listo.txt" cuando la pantalla ya está
             # armada; se espera a eso (el simulador de GitHub es lento y variable), unos segundos más para que terminen las
@@ -247,23 +260,36 @@ jobs:
               mkdir -p "$DATOS/Documents/demo_objeto"
               unzip -q pruebas_ios/objeto_sintetico.zip -d "$DATOS/Documents/demo_objeto"
             fi
-            xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$1" >> capturas/lanzamiento.txt 2>&1
+            con_limite 90 xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$1" >> capturas/lanzamiento.txt 2>&1
             [ -z "$DATOS" ] && DATOS=$(xcrun simctl get_app_container "$UDID" com.levanta.lidar data 2>> capturas/lanzamiento.txt)
             ESPERA=0
             if [ -n "$DATOS" ]; then
-              while [ ! -f "$DATOS/Documents/demo_listo.txt" ] && [ "$ESPERA" -lt 180 ]; do sleep 1; ESPERA=$((ESPERA+1)); done
+              while [ ! -f "$DATOS/Documents/demo_listo.txt" ] && [ "$ESPERA" -lt 180 ]; do
+                sleep 1; ESPERA=$((ESPERA+1))
+                # memoria y procesador de la app: si se dispara, se cierra antes de que tumbe a la Mac
+                if [ $((ESPERA % 3)) -eq 0 ]; then
+                  USO=$(ps -axo rss=,pcpu=,command= | grep -m1 "[L]evanta.app/Levanta" | awk '{print int($1/1024), $2}')
+                  echo "$1 t=${ESPERA}s MB cpu%: $USO" | tee -a capturas/memoria.txt
+                  MB=${USO%% *}
+                  if [ "${MB:-0}" -gt 3000 ]; then
+                    echo "$1: la app pasa de 3 GB, se cierra" | tee -a capturas/memoria.txt
+                    con_limite 30 xcrun simctl terminate "$UDID" com.levanta.lidar
+                    break
+                  fi
+                fi
+              done
             else
               sleep 15
             fi
             sleep 4
             for intento in 1 2; do
-              xcrun simctl io "$UDID" screenshot "capturas/$2.png" >> capturas/lanzamiento.txt 2>&1
+              con_limite 60 xcrun simctl io "$UDID" screenshot "capturas/$2.png" >> capturas/lanzamiento.txt 2>&1
               sleep 2
-              xcrun simctl io "$UDID" screenshot "capturas/$2_b.png" >> capturas/lanzamiento.txt 2>&1
+              con_limite 60 xcrun simctl io "$UDID" screenshot "capturas/$2_b.png" >> capturas/lanzamiento.txt 2>&1
               cmp -s "capturas/$2.png" "capturas/$2_b.png" && break
             done
             rm -f "capturas/$2_b.png"
-            echo "$2 listo_en=${ESPERA}s intentos=$intento" >> capturas/intentos.txt
+            echo "$2 listo_en=${ESPERA}s intentos=$intento" | tee -a capturas/intentos.txt
             xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i levanta >> capturas/procesos.txt
             echo "--- $2" >> capturas/procesos.txt
           }
@@ -279,6 +305,7 @@ jobs:
           # registro de la app (errores y cierres) durante toda la prueba
           xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'process == "Levanta"' 2>/dev/null | tail -n 600 > capturas/registro_app.txt
           [ -n "$DATOS" ] && cp "$DATOS"/Documents/demo_objeto/*.ply capturas/nube_en_simulador.ply 2>/dev/null
+          [ -n "$DATOS" ] && cp "$DATOS/Documents/reporte_levanta.txt" capturas/reporte_app.txt 2>/dev/null
           # (las de los puntos y la caja se dejan a tamaño completo: sirven para medir cuántos píxeles mide cada punto)
           for f in capturas/*.png; do
             case "$(basename "$f")" in puntos.png|objeto-caja.png|revisar-objeto.png) continue ;; esac

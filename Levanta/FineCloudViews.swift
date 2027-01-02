@@ -31,6 +31,7 @@ final class FineCloudBuilder: ObservableObject {
     private var flag = CancelFlag()
     private var waiting: [(URL?) -> Void] = []
     private var lastPost = Date.distantPast          // solo en `work`
+    private var lastStage = ""                       // solo en `work` (para el reporte de la app)
     private let work = DispatchQueue(label: "levanta.finecloud", qos: .userInitiated)
     private var bgTask = UIBackgroundTaskIdentifier.invalid
     private var idleBefore: Bool?
@@ -69,6 +70,8 @@ final class FineCloudBuilder: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
         bgTask = UIApplication.shared.beginBackgroundTask(withName: "levanta.nube") { [weak self] in self?.endBackground() }
         work.async { [weak self] in
+            let started = Date()
+            self?.lastStage = ""
             var settings = FineCloud.Settings()
             let free = os_proc_available_memory()
             if free > 0 && free < 700_000_000 {          // iPhone apretado de memoria: menos puntos y menos fotos
@@ -79,6 +82,8 @@ final class FineCloudBuilder: ObservableObject {
                 let cloud = try FineCloud.build(
                     framesDir: request.directory, boxes: request.boxes, settings: settings,
                     progress: { p, s in self?.post(flag, p, s) }, isCancelled: { flag.isSet })
+                Diag.log(String(format: "Nube a detalle: %d puntos con %d tomas en %.1f s", cloud.count, cloud.views,
+                                Date().timeIntervalSince(started)))
                 let url = Self.plyURL(forFrames: request.directory)
                 let saved = (try? FineCloud.writePLY(cloud, to: url)) != nil
                 DispatchQueue.main.async {
@@ -91,6 +96,7 @@ final class FineCloudBuilder: ObservableObject {
                 }
             } catch {
                 let text = error.localizedDescription
+                if !flag.isSet { Diag.log("Nube a detalle: no se pudo (\(text))") }
                 DispatchQueue.main.async {
                     guard let self, self.flag === flag, !flag.isSet else { return }
                     self.phase = .failed(text)
@@ -119,6 +125,10 @@ final class FineCloudBuilder: ObservableObject {
     }
 
     private func post(_ flag: CancelFlag, _ p: Double, _ text: String) {
+        if text != lastStage {
+            lastStage = text
+            Diag.log("Nube a detalle: \(text) \(Int(p * 100)) % · memoria libre \(os_proc_available_memory() / 1_048_576) MB")
+        }
         let now = Date()
         if now.timeIntervalSince(lastPost) < 0.15 && p < 1 { return }
         lastPost = now
