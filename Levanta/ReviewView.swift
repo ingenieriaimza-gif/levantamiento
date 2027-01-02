@@ -65,7 +65,7 @@ struct ReviewView: View {
             } else if let content {
                 ReviewSceneView(content: content, center: center, size: size, camera: view,
                                 cameraToken: cameraToken, points: pickPoints, measure: measure,
-                                minSpan: minSpan, pickRadius: pickRadius)
+                                minSpan: minSpan, pickRadius: pickRadius, fit: source == .object)
                     .ignoresSafeArea()
             } else if loading == nil && !isPhoto {
                 if source == .object, case .failed(let why) = fine.phase {
@@ -192,7 +192,7 @@ struct ReviewView: View {
         case .final: return "Modelo final"
         case .live: return "En vivo (PC)"
         case .cloud: return "Nube del iPhone"
-        case .object: return "Objeto a detalle"
+        case .object: return "Objeto"
         case nil: return "Revisar 3D"
         }
     }
@@ -464,7 +464,7 @@ struct ReviewView: View {
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
             if content != nil {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Ancho × Largo × Alto").font(.caption).foregroundStyle(.secondary)
                         Text(source == .object ? CloudGeometry.sizeText(size)
@@ -563,6 +563,7 @@ struct ReviewSceneView: UIViewRepresentable {
     let measure: MeasureController
     var minSpan: Float = 0.5          // un objeto chico se encuadra de cerca
     var pickRadius: Float = 0.006     // radio que se promedia al tocar un punto para medir
+    var fit = false                   // objetos: que quepan a lo ancho de la pantalla (en vertical es lo angosto)
 
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero)
@@ -627,15 +628,29 @@ struct ReviewSceneView: UIViewRepresentable {
         let c = SCNVector3(center.x, center.y, center.z)
         let span = max(minSpan, max(size.x, max(size.y, size.z)))
         let dist = span * 1.3
+        var offset: SIMD3<Float>            // de dónde se mira, respecto al centro
+        var up = SIMD3<Float>(0, 1, 0)
         switch camera {
-        case .perspective:
-            camNode.position = SCNVector3(center.x + dist * 0.6, center.y + dist * 0.5, center.z + dist * 0.8)
-            camNode.look(at: c)
+        case .perspective: offset = SIMD3<Float>(0.6, 0.5, 0.8) * dist
         case .top:
-            camNode.position = SCNVector3(center.x, center.y + dist * 1.2, center.z)
+            offset = SIMD3<Float>(0, 1.2, 0) * dist
+            up = SIMD3<Float>(0, 0, -1)
+        case .front: offset = SIMD3<Float>(0, 0, 1.2) * dist
+        }
+        if fit {
+            // el campo de visión vertical es de 60°; el horizontal sale de la forma de la vista (al crearse aún no la tiene)
+            let aspect = v.bounds.height > 0 ? Float(v.bounds.width / v.bounds.height) : 0.46
+            let dir = simd_normalize(offset)
+            let right = simd_normalize(simd_cross(up, dir))
+            let halfW = simd_dot(simd_abs(right), size * 0.5)
+            let halfD = simd_dot(simd_abs(dir), size * 0.5)
+            let needed = halfW / (tan(Float.pi / 6) * max(0.3, aspect)) * 1.05 + halfD * 0.4
+            if needed > simd_length(offset) { offset = dir * needed }
+        }
+        camNode.simdPosition = center + offset
+        if camera == .top {
             camNode.look(at: c, up: SCNVector3(0, 0, -1), localFront: SCNVector3(0, 0, -1))
-        case .front:
-            camNode.position = SCNVector3(center.x, center.y, center.z + dist * 1.2)
+        } else {
             camNode.look(at: c)
         }
         v.pointOfView = camNode

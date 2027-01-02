@@ -180,6 +180,7 @@ enum CloudGeometry {
     }
 
     /// Cada punto mide un poco más que la separación entre ellos: se ve como superficie, sin huecos y sin engordar.
+    /// (SceneKit dibuja el punto con cerca del doble de `pointSize` de diámetro.)
     static func make(_ cloud: FineCloud.Cloud) -> SCNGeometry? {
         let n = cloud.count
         guard n > 0, cloud.colors.count == n * 3 else { return nil }
@@ -195,7 +196,7 @@ enum CloudGeometry {
                                         dataOffset: 0, dataStride: 12)
         let element = SCNGeometryElement(indices: (0..<Int32(n)).map { $0 }, primitiveType: .point)
         let spacing = cloud.spacing > 0 ? cloud.spacing : estimatedSpacing(cloud.points)
-        element.pointSize = CGFloat(spacing) * 1.9
+        element.pointSize = CGFloat(spacing) * 1.2
         element.minimumPointScreenSpaceRadius = 1
         element.maximumPointScreenSpaceRadius = 30
         let geometry = SCNGeometry(sources: [vSource, cSource], elements: [element])
@@ -283,9 +284,10 @@ struct CloudSheet: View {
     @State private var measuring = false
 
     private var title: String {
+        // corto, para que quepa entre los botones (la fecha ya se ve en la lista)
         switch source {
-        case .file(let url): return ScanName.title(url)
-        case .frames: return "Objeto a detalle"
+        case .file(let url): return url.lastPathComponent.hasSuffix("_objeto.ply") ? "Objeto" : "Nube de puntos"
+        case .frames: return "Objeto"
         }
     }
 
@@ -303,7 +305,7 @@ struct CloudSheet: View {
                 if let content {
                     ReviewSceneView(content: content, center: center, size: size, camera: .perspective,
                                     cameraToken: cameraToken, points: picks, measure: measure, minSpan: 0.08,
-                                    pickRadius: pickRadius)
+                                    pickRadius: pickRadius, fit: true)
                         .ignoresSafeArea(edges: .bottom)
                 } else if let failure {
                     ContentUnavailableView("No se pudo mostrar", systemImage: "exclamationmark.triangle",
