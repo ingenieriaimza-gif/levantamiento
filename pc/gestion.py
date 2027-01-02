@@ -780,15 +780,32 @@ class Gestion:
             import open3d as o3d
             import marco
             n = o3d.io.read_point_cloud(p)
-            paso = max(1, -(-len(n.points) // 1_500_000))       # más puntos solo vuelven lento el visor
-            pts = np.asarray(n.points)[::paso]
+            total = len(n.points)
+            # lo de «Encuadrar objeto» va al final de la nube y sale fino (cuántos son: nube_info.json)
+            finos, paso_mm = 0, 0.0
+            try:
+                with open(os.path.join(os.path.dirname(p), "nube_info.json"), encoding="utf-8") as f:
+                    info = json.load(f)
+                if info["puntos"] == total:
+                    finos, paso_mm = max(0, min(total, int(info["finos"]))), float(info["paso_mm"] or 0)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+            # demasiados puntos solo vuelven lento el visor: se aligera el contorno; lo fino solo si no cabe
+            gruesos = total - finos
+            salto_f = max(1, -(-finos // 1_600_000))
+            quedan_f = len(range(gruesos, total, salto_f))
+            salto_g = max(1, -(-gruesos // max(1_600_000 - quedan_f, 400_000)))
+            quedan = np.concatenate([np.arange(0, gruesos, salto_g), np.arange(gruesos, total, salto_f)])
+            pts = np.asarray(n.points)[quedan]
             if marco.ply_en_cad(p):                             # mm, Z arriba -> como el modelo del visor
                 pts = marco.a_visor(pts)
             xyz = pts.astype("<f4")
-            rgb = (np.asarray(n.colors)[::paso] * 255).round().astype(np.uint8)
-            return len(xyz).to_bytes(4, "little") + xyz.tobytes() + rgb.tobytes()
-        cuerpo = await asyncio.get_running_loop().run_in_executor(None, leer)
-        return web.Response(body=cuerpo, content_type="application/octet-stream", headers={"Cache-Control": "no-cache"})
+            rgb = (np.asarray(n.colors)[quedan] * 255).round().astype(np.uint8)
+            cabeceras = {"Cache-Control": "no-cache", "X-Finos": str(quedan_f),
+                         "X-Paso-Mm": f"{paso_mm * salto_f ** 0.5:.2f}"}
+            return len(xyz).to_bytes(4, "little") + xyz.tobytes() + rgb.tobytes(), cabeceras
+        cuerpo, cabeceras = await asyncio.get_running_loop().run_in_executor(None, leer)
+        return web.Response(body=cuerpo, content_type="application/octet-stream", headers=cabeceras)
 
     async def claude_estado(self, request):
         """Lo que Claude está haciendo en esta PC: la última prueba del conector y su registro."""

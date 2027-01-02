@@ -970,7 +970,7 @@ class Server:
                     except OSError:
                         pendientes += 1
             for fn in os.listdir(out):
-                if fn in ("obj", "nube.ply", "solido.step"):   # la nube y el sólido se conservan
+                if fn in ("obj", "nube.ply", "nube_info.json", "solido.step"):   # la nube y el sólido se conservan
                     continue
                 p = os.path.join(out, fn)
                 try:
