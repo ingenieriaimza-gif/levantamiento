@@ -1,0 +1,56 @@
+
+=== objetivo 50000 caras, escala de vóxel 1.5 ===
+[   0.0 s, pico     2 MB] 0.00 Leyendo las fotos del escaneo…
+[   0.0 s, pico     3 MB] 0.03 Midiendo lo escaneado…
+[   0.1 s, pico     5 MB] 0.08 Vóxel de 10.1 mm
+[   5.8 s, pico    48 MB] 0.55 Sacando la superficie…
+[   6.6 s, pico    66 MB] 0.65 Limpiando la malla…
+[   7.3 s, pico    77 MB] 0.67 Simplificando el modelo (482 mil caras)…
+[  15.3 s, pico   147 MB] 0.92 Escribiendo los archivos STEP y STL (49 mil caras)…
+RESULTADO escala=1.5 objetivo=50000 voxel_mm=10.12 area_m2=13.86 triangulos_crudos=508702 limpios=482014 finales=48814 cascos_cerrados=0 cascos_abiertos=3 step_bytes=14775007 segundos=16.7 pico_MB=147 dims=4.70 × 2.39 × 2.23 m (X × alto × Z)
+validación del STEP: 30049 puntos, 48814 caras, 3 cascos (mayores: 46655, 1294, 865), aristas con sentido contrario: 0 de 57198, sin problemas
+validación del STL: 48814 triángulos, 30048 vértices únicos, 2440784 bytes, aristas con sentido contrario: 0 de 57198, aristas con más de 2 caras: 0, aristas de borde: 32046, normales dudosas: 0, sin problemas
+lectura del STL en la app: 30048 vértices, 48814 triángulos, caja 4697 × 2385 × 2233 mm (original 4697 × 2385 × 2233 mm)
+
+=== objeto encuadrado: centro SIMD3<Float>(0.35, 1.06, -0.45) medio SIMD3<Float>(0.255, 0.17, 0.18) ===
+[  26.9 s, pico   147 MB] 0.00 Leyendo las fotos del escaneo…
+[  27.0 s, pico   147 MB] 0.03 Midiendo el objeto…
+[  27.0 s, pico   147 MB] 0.08 Vóxel de 2.0 mm
+[  27.8 s, pico   147 MB] 0.55 Sacando la superficie…
+[  28.0 s, pico   147 MB] 0.65 Limpiando la malla…
+[  28.2 s, pico   147 MB] 0.67 Simplificando el modelo (159 mil caras)…
+[  28.4 s, pico   147 MB] 0.90 Preparando el STEP ligero (20 mil caras)…
+[  29.2 s, pico   147 MB] 0.92 Escribiendo los archivos STEP y STL (20 mil caras)…
+[  29.5 s, pico   147 MB] 0.96 Escribiendo el STL de máximo detalle (143 mil caras)…
+RESULTADO objeto voxel_mm=2.00 area_m2=0.270 triangulos_crudos=183939 limpios=159402 caras_stl=142615 caras_step=19946 step_bytes=5881847 stl_bytes=7130834 segundos=2.7 pico_MB=147 dims=0.48 × 0.27 × 0.31 m (X × alto × Z)
+la malla se sale de la caja hasta -16.5 mm; mide 476 × 271 × 312 mm (caja 510 × 340 × 360 mm)
+cara x0: 26559 vértices, mediana 1.0 mm, dispersión 10–90 % 7.2 mm
+cara x1: 8 vértices (no se vio lo suficiente para medirla)
+cara y0: 0 vértices (no se vio lo suficiente para medirla)
+cara y1: 0 vértices (no se vio lo suficiente para medirla)
+cara z0: 0 vértices (no se vio lo suficiente para medirla)
+cara z1: 38912 vértices, mediana -1.6 mm, dispersión 10–90 % 3.4 mm
+peor sesgo de una cara: 1.6 mm
+validación del STEP: 12281 puntos, 19946 caras, 13 cascos (mayores: 17759, 1014, 337, 160, 128), aristas con sentido contrario: 2 de 23840, sin problemas
+validación del STL: 142615 triángulos, 78099 vértices únicos, 7130834 bytes, aristas con sentido contrario: 2 de 203356, aristas con más de 2 caras: 0, aristas de borde: 21133, normales dudosas: 0, sin problemas
+lectura del STL en la app: 78099 vértices, 142615 triángulos, caja 476 × 271 × 312 mm (original 476 × 271 × 312 mm)
+
+=== cancelar durante la fusión ===
+[  32.8 s, pico   147 MB] cancelado tras 5 vistas: ok
+
+=== cancelar durante la simplificación ===
+[  43.8 s, pico   343 MB] simplificación: ok
+
+=== cancelar durante la escritura del STEP ===
+[  62.0 s, pico   348 MB] escritura del STEP: ok
+
+=== cancelar durante la escritura del STL ===
+[  80.3 s, pico   348 MB] escritura del STL: ok
+
+=== escaneo sin profundidad ===
+[  80.3 s, pico   348 MB] escaneo sin profundidad: ok (El escaneo tiene muy pocas fotos con profundidad. Escanea un poco más y vuelve a intentarlo.)
+
+=== objeto: caja sin superficie ===
+[  80.4 s, pico   348 MB] caja sin superficie: ok (No se encontró superficie dentro de la caja del objeto. Encuádralo otra vez y escanéalo de cerca (30–60 cm), rodeándolo despacio.)
+
+[  80.4 s, pico   348 MB] fin; fallos: 0

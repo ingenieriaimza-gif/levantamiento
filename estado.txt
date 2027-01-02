@@ -1,0 +1,1 @@
+mac=macos-15-intel rama=nube-iphone commit=dc38ac7b176fed2bda515fa4774352f66e2cc5cc compilacion=0 prueba_modelado=0
