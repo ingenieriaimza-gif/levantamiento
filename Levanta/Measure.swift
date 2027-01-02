@@ -175,8 +175,9 @@ final class MeasureController: ObservableObject {
 
 enum PointPicker {
     /// Punto de la nube bajo el dedo: el más cercano a la cámara dentro de un radio en pantalla,
-    /// afinado con el promedio de los puntos vecinos (≤ 6 mm) para quitar ruido.
-    static func pick(at tap: CGPoint, in view: SCNView, points: [SIMD3<Float>]) -> SIMD3<Float>? {
+    /// afinado con el promedio de los puntos vecinos (≤ `smooth`, 6 mm) para quitar ruido.
+    static func pick(at tap: CGPoint, in view: SCNView, points: [SIMD3<Float>],
+                     smooth: Float = 0.006) -> SIMD3<Float>? {
         guard !points.isEmpty, let pov = view.pointOfView, let cam = pov.camera else { return nil }
         let size = view.bounds.size
         guard size.width > 0, size.height > 0 else { return nil }
@@ -210,7 +211,7 @@ enum PointPicker {
         let seed = points[idx]
         var sum = SIMD3<Float>(repeating: 0)
         var n: Float = 0
-        for p in points where simd_distance_squared(p, seed) <= 0.006 * 0.006 {
+        for p in points where simd_distance_squared(p, seed) <= smooth * smooth {
             sum += p
             n += 1
         }
@@ -223,6 +224,7 @@ enum PointPicker {
 struct MeasurePanel: View {
     @ObservedObject var measure: MeasureController
     var onDone: (() -> Void)? = nil
+    var note = "Toca dos veces para acercarte a un punto. Un toque pone cada punto. Lo que midas aparece también en la PC."
 
     var body: some View {
         VStack(spacing: 12) {
@@ -273,7 +275,7 @@ struct MeasurePanel: View {
                 }
                 .frame(maxHeight: 90)
             }
-            Text("Toca dos veces para acercarte a un punto. Un toque pone cada punto. Lo que midas aparece también en la PC.")
+            Text(note)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

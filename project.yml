@@ -1,5 +1,5 @@
 name: Levanta
-# (versión 0.9.8)
+# (versión 0.9.9)
 options:
   bundleIdPrefix: com.levanta
   deploymentTarget:
@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.9.8"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "0.9.9"
+    CURRENT_PROJECT_VERSION: "9"
 targets:
   Levanta:
     type: application

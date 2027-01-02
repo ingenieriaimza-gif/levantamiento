@@ -66,6 +66,11 @@ final class KeyframeRecorder {
         recentBestSharpness = 0
     }
 
+    /// Espera a que termine de escribirse lo pendiente (antes de leer la carpeta en plena sesión).
+    func flush() {
+        writeQueue.sync {}
+    }
+
     /// Termina la sesión y devuelve la carpeta (o nil si no había nada).
     func finish() -> URL? {
         guard let dir = directory else { return nil }

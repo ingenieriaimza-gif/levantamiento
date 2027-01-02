@@ -42,6 +42,26 @@ enum DemoMode {
         return dir.appendingPathComponent("Escaneo_2026-12-26_10-42-11_normal.stl")
     }
 
+    /// Escaneo simulado de un objeto encuadrado (lo copia el script de las capturas a Documents/demo_objeto): con él se
+    /// prueba la nube a detalle de punta a punta en el simulador.
+    static var objectFrames: URL? {
+        guard let docs = try? FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                      appropriateFor: nil, create: true) else { return nil }
+        let dir = docs.appendingPathComponent("demo_objeto", isDirectory: true)
+        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return items.first { $0.lastPathComponent.hasPrefix("RGBD_") }
+    }
+
+    /// Lo que abre la escena «visor-nube»: el PLY que dejó «revisar-objeto» o, si no está, las tomas.
+    static var objectCloudSource: CloudSheet.Source? {
+        guard let dir = objectFrames else { return nil }
+        let ply = FineCloudBuilder.plyURL(forFrames: dir)
+        return FileManager.default.fileExists(atPath: ply.path) ? .file(ply) : .frames(dir)
+    }
+
+    /// Estas escenas avisan que están listas cuando terminan de armar la nube (no a los pocos segundos).
+    static var waitsForCloud: Bool { scene == "revisar-objeto" || scene == "visor-nube" }
+
     /// Avisa al script de las capturas que la pantalla de demostración ya está lista (así no se depende de la
     /// velocidad del simulador): deja un archivo en la carpeta Documents de la app.
     static func markReady() {
@@ -164,6 +184,8 @@ enum DemoMode {
             engine.trackingHint = "Mueve el iPhone despacio para empezar."
         case "escaneos-vacio":
             link.demoScans = []
+        case "revisar-objeto", "visor-nube":
+            engine.processMode = .phone
         case "modelo-creando":
             engine.processMode = .phone
             engine.pointCount = 640_000

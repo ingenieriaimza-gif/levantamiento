@@ -59,6 +59,19 @@ jobs:
             c=$?; [ $c -ne 0 ] && fallo=$c
             for f in prueba/ejecucion_*.log; do echo "== $f =="; tail -n 40 "$f"; done
           fi
+          # la nube a detalle del objeto encuadrado, leyendo los JPEG como en el iPhone
+          unzip -q pruebas_ios/objeto_sintetico.zip -d prueba/datos
+          swiftc -O -wmo -o prueba/prueba_nube \
+            Levanta/StepExport.swift Levanta/StlExport.swift Levanta/MeshSimplifier.swift Levanta/TSDFMesher.swift \
+            Levanta/ObjectCrop.swift Levanta/ModelPipeline.swift Levanta/FineCloud.swift pruebas_ios/nube.swift \
+            > prueba/compilacion_nube.log 2>&1
+          c=$?
+          echo "== compilación de la prueba de la nube (código $c) =="; head -n 60 prueba/compilacion_nube.log
+          if [ $c -eq 0 ]; then
+            prueba/prueba_nube prueba/datos/RGBD_2027-01-02_12-00-00 prueba/salida/nube_objeto.ply > prueba/ejecucion_nube.log 2>&1
+            c=$?; cat prueba/ejecucion_nube.log
+          fi
+          [ $c -ne 0 ] && fallo=$c
           echo "code=$fallo" >> "$GITHUB_OUTPUT"
           exit 0
 
@@ -111,7 +124,7 @@ jobs:
           tail -n 300 xcodebuild.log > out/xcodebuild_cola.log || true
           cp prueba/compilacion.log out/prueba_compilacion.log 2>/dev/null || true
           for f in prueba/ejecucion_*.log; do cp "$f" "out/prueba_$(basename "$f")" 2>/dev/null || true; done
-          cp prueba/salida/resumen_prueba.txt out/ 2>/dev/null || true
+          cp prueba/salida/resumen_prueba.txt prueba/salida/nube_objeto.ply prueba/compilacion_nube.log out/ 2>/dev/null || true
           for f in prueba/salida/modelo_*.bin; do cp "$f" out/ 2>/dev/null || true; done
           for f in prueba/salida/modelo_*.step prueba/salida/modelo_*.stl; do gzip -9 -c "$f" > "out/$(basename "$f").gz" 2>/dev/null || true; done
           echo "mac=${{ matrix.os }} rama=${GITHUB_REF_NAME} commit=${GITHUB_SHA} compilacion=${{ steps.build.outputs.code }} prueba_modelado=${{ steps.prueba.outputs.code }}" > out/estado.txt
@@ -155,8 +168,8 @@ jobs:
       matrix:
         include:
           - grupo: a
-            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja revisar-3d revisar-medir modelo-creando modelo-listo version-nueva"
-            grandes: "escaneando-iphone-abierto modelo-listo revisar-medir"
+            escenas: "reposo reposo-min escaneando escaneando-abierto escaneando-iphone escaneando-iphone-abierto cobertura calor puntos objeto-caja revisar-3d revisar-medir modelo-creando modelo-listo version-nueva revisar-objeto visor-nube"
+            grandes: "escaneando-iphone-abierto modelo-listo revisar-medir revisar-objeto"
           - grupo: b
             escenas: "reubicar procesando-pc ajustes-grande escaneos escaneos-vacio visor sin-camara objeto-encuadrar objeto-caja-abierto revision revision-sin-clave mano"
             grandes: "reubicar escaneos objeto-caja-abierto mano"
@@ -189,6 +202,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build_sim \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule \
             build > sim_build.log 2>&1
           echo "code=$?" >> "$GITHUB_OUTPUT"
           grep -E "error:" sim_build.log | sort -u | head -100 > sim_errores.txt || true
@@ -227,11 +241,17 @@ jobs:
             # armada; se espera a eso (el simulador de GitHub es lento y variable), unos segundos más para que terminen las
             # animaciones, y se toman dos capturas seguidas: si no son iguales la pantalla todavía se movía y se repite.
             [ -n "$DATOS" ] && rm -f "$DATOS/Documents/demo_listo.txt"
+            # la nube a detalle se arma en el simulador con un escaneo simulado de un objeto (fotos y profundidad)
+            if [ -n "$DATOS" ] && [ "$1" = "revisar-objeto" ]; then
+              rm -rf "$DATOS/Documents/demo_objeto"
+              mkdir -p "$DATOS/Documents/demo_objeto"
+              unzip -q pruebas_ios/objeto_sintetico.zip -d "$DATOS/Documents/demo_objeto"
+            fi
             xcrun simctl launch --terminate-running-process "$UDID" com.levanta.lidar -levanta-demo "$1" >> capturas/lanzamiento.txt 2>&1
             [ -z "$DATOS" ] && DATOS=$(xcrun simctl get_app_container "$UDID" com.levanta.lidar data 2>> capturas/lanzamiento.txt)
             ESPERA=0
             if [ -n "$DATOS" ]; then
-              while [ ! -f "$DATOS/Documents/demo_listo.txt" ] && [ "$ESPERA" -lt 90 ]; do sleep 1; ESPERA=$((ESPERA+1)); done
+              while [ ! -f "$DATOS/Documents/demo_listo.txt" ] && [ "$ESPERA" -lt 180 ]; do sleep 1; ESPERA=$((ESPERA+1)); done
             else
               sleep 15
             fi
@@ -258,9 +278,10 @@ jobs:
           xcrun simctl ui "$UDID" content_size large >> capturas/arranque.txt 2>&1
           # registro de la app (errores y cierres) durante toda la prueba
           xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'process == "Levanta"' 2>/dev/null | tail -n 600 > capturas/registro_app.txt
+          [ -n "$DATOS" ] && cp "$DATOS"/Documents/demo_objeto/*.ply capturas/nube_en_simulador.ply 2>/dev/null
           # (las de los puntos y la caja se dejan a tamaño completo: sirven para medir cuántos píxeles mide cada punto)
           for f in capturas/*.png; do
-            case "$(basename "$f")" in puntos.png|objeto-caja.png) continue ;; esac
+            case "$(basename "$f")" in puntos.png|objeto-caja.png|revisar-objeto.png) continue ;; esac
             sips -Z 1300 "$f" >/dev/null 2>&1
           done
           # si la app se cerró sola en el simulador, el informe de cierre queda aquí

@@ -3,11 +3,12 @@ import SceneKit
 import WebKit
 
 /// Revisar 3D: muestra el modelo terminado de la PC (con fotos), o el modelo en vivo de la PC,
-/// o la nube del iPhone si no hay PC. Se gira con un dedo, se acerca con dos, doble toque para
+/// o la nube del iPhone si no hay PC (y, con un objeto encuadrado, el objeto a detalle). Se gira con un dedo, se acerca con dos, doble toque para
 /// acercarse a un punto, y con "Medir" se toca un punto y luego otro.
 struct ReviewView: View {
     @ObservedObject var engine: ScanEngine
     @ObservedObject var link: PCLink
+    @ObservedObject private var fine: FineCloudBuilder
     @Environment(\.dismiss) private var dismiss
     @StateObject private var finalMeasure = MeasureController()
 
@@ -16,6 +17,7 @@ struct ReviewView: View {
         case final(PCLink.PCModel)
         case live
         case cloud
+        case object                     // el objeto encuadrado, reconstruido a detalle en el iPhone
     }
     enum ReviewCamera { case perspective, top, front }
 
@@ -31,6 +33,12 @@ struct ReviewView: View {
     @State private var cameraToken = 0
     @State private var measuring = false
     @State private var loadID = 0
+    @State private var material: FineCloudBuilder.Request?     // fotos y cajas para el objeto a detalle
+    @State private var showingFine = false                     // ya se ve la nube a detalle (no la vista rápida)
+    @State private var fineCount = 0
+    @State private var fineSpacing: Float = 0
+    @State private var minSpan: Float = 0.5
+    @State private var pickRadius: Float = 0.006
 
     /// Modelo de la PC que se abre directo (cuando se entra desde "Mis escaneos").
     private let initial: PCLink.PCModel?
@@ -38,6 +46,7 @@ struct ReviewView: View {
     init(engine: ScanEngine, initial: PCLink.PCModel? = nil) {
         _engine = ObservedObject(wrappedValue: engine)
         _link = ObservedObject(wrappedValue: engine.link)
+        _fine = ObservedObject(wrappedValue: engine.fineCloud)
         self.initial = initial
     }
 
@@ -55,12 +64,18 @@ struct ReviewView: View {
                     .ignoresSafeArea()
             } else if let content {
                 ReviewSceneView(content: content, center: center, size: size, camera: view,
-                                cameraToken: cameraToken, points: pickPoints, measure: measure)
+                                cameraToken: cameraToken, points: pickPoints, measure: measure,
+                                minSpan: minSpan, pickRadius: pickRadius)
                     .ignoresSafeArea()
             } else if loading == nil && !isPhoto {
-                ContentUnavailableView("Todavía no hay nada que revisar",
-                                       systemImage: "cube.transparent",
-                                       description: Text("Escanea con la PC conectada; al terminar, aquí aparece el modelo final."))
+                if source == .object, case .failed(let why) = fine.phase {
+                    ContentUnavailableView("No se pudo armar el objeto", systemImage: "exclamationmark.triangle",
+                                           description: Text(why))
+                } else if !(source == .object && fine.phase == .running) {
+                    ContentUnavailableView("Todavía no hay nada que revisar",
+                                           systemImage: "cube.transparent",
+                                           description: Text("Escanea con la PC conectada; al terminar, aquí aparece el modelo final."))
+                }
             }
 
             if let loading {
@@ -123,8 +138,13 @@ struct ReviewView: View {
                         .hudPanel(radius: 18)
                         .allowsHitTesting(false)
                 } else if measuring {
-                    MeasurePanel(measure: measure, onDone: { measuring = false; measure.active = false })
-                } else if content != nil {
+                    if source == .object && !link.isConnected {
+                        MeasurePanel(measure: measure, onDone: { measuring = false; measure.active = false },
+                                     note: "Toca dos veces para acercarte a un punto. Un toque pone cada punto.")
+                    } else {
+                        MeasurePanel(measure: measure, onDone: { measuring = false; measure.active = false })
+                    }
+                } else if content != nil || (source == .object && fine.phase == .running) {
                     infoPanel
                 }
 
@@ -142,6 +162,14 @@ struct ReviewView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)      // como la barra de la cámara: crece, pero sin salirse
         }
         .onAppear(perform: start)
+        .onChange(of: fine.phase) { _, phase in
+            guard source == .object else { return }
+            if phase == .done, let cloud = fine.cloud {
+                showFine(cloud, id: loadID)
+            } else if case .failed = phase {
+                loading = nil
+            }
+        }
         .onDisappear {
             content = nil                  // suelta la copia de la nube al cerrar
             pickPoints = []
@@ -164,12 +192,17 @@ struct ReviewView: View {
         case .final: return "Modelo final"
         case .live: return "En vivo (PC)"
         case .cloud: return "Nube del iPhone"
+        case .object: return "Objeto a detalle"
         case nil: return "Revisar 3D"
         }
     }
 
+    /// Hay un objeto encuadrado con fotos en el iPhone (o ya se reconstruyó).
+    private var hasObject: Bool { material != nil || fine.cloud != nil }
+
     private var sourceMenu: some View {
         Menu {
+            if hasObject { Button("Objeto a detalle (iPhone)") { select(.object) } }
             if models.contains(where: { $0.foto }) {
                 Section("Vista foto-realista (PC)") {
                     ForEach(models.filter { $0.foto }) { m in
@@ -201,6 +234,12 @@ struct ReviewView: View {
 
     /// Solo para las capturas de pantalla de prueba (ver DemoMode): no se usa en la app normal.
     private func demoStart() {
+        if DemoMode.scene == "revisar-objeto" {           // de punta a punta: reconstruye el escaneo simulado
+            guard let dir = DemoMode.objectFrames else { loading = nil; return }
+            material = FineCloudBuilder.Request(directory: dir, frames: 0, boxes: ObjectCrop.load(directory: dir))
+            select(.object)
+            return
+        }
         let model = PCLink.PCModel(carpeta: "demo", nombre: "Skid compresor", fecha: "26 dic, 09:10",
                                    version: 1, mb: 84, foto: false)
         models = [model]
@@ -242,24 +281,31 @@ struct ReviewView: View {
             select(.final(initial))
         }
         let direct = initial != nil
-        guard link.isConnected else {
-            if !direct { chooseDefault() }
-            return
-        }
-        // primero lo que ya está en el iPhone (antes, con la red cargada, no se veía nada mientras contestaba la PC)
-        if !direct {
-            if engine.pointCount > 0 || engine.lastLiveMesh != nil { chooseDefault() }
-            else { loading = "Buscando modelos en la PC…" }
-        }
-        link.fetchModels { list in
-            if !list.isEmpty { models = list }
-            if !direct && source == nil { chooseDefault() }
+        engine.objectMaterial { request in
+            material = request
+            guard link.isConnected else {
+                if !direct { chooseDefault() }
+                return
+            }
+            // primero lo que ya está en el iPhone (antes, con la red cargada, no se veía nada mientras contestaba la PC)
+            if !direct {
+                if hasObject || engine.pointCount > 0 || engine.lastLiveMesh != nil { chooseDefault() }
+                else { loading = "Buscando modelos en la PC…" }
+            }
+            link.fetchModels { list in
+                if !list.isEmpty { models = list }
+                if !direct && source == nil { chooseDefault() }
+            }
         }
     }
 
-    /// Lo más útil primero: el modelo final de la PC si es más nuevo que lo último escaneado;
-    /// si hay un escaneo en curso, lo que la PC lleva en vivo.
+    /// Lo más útil primero: el objeto encuadrado a detalle (si se escaneó en el iPhone); si no, el modelo final de la PC
+    /// si es más nuevo que lo último escaneado; si hay un escaneo en curso, lo que la PC lleva en vivo.
     private func chooseDefault() {
+        if hasObject && !engine.isScanning && !engine.pcCapture {
+            select(.object)
+            return
+        }
         let newest = models.first
         let liveTime = engine.lastLiveMeshTime?.timeIntervalSince1970 ?? 0
         let inProgress = engine.isScanning || engine.pointCount > 0
@@ -292,11 +338,15 @@ struct ReviewView: View {
         case .final(let m): loadFinal(m, id: id)
         case .live: loadLive(id: id)
         case .cloud: loadCloud(id: id)
+        case .object: loadObject(id: id)
         }
     }
 
     private func show(_ node: SCNNode, points: [SIMD3<Float>] = [], tris: Int, id: Int) {
         guard id == loadID else { return }
+        let object = source == .object
+        minSpan = object ? 0.08 : 0.5
+        pickRadius = object && fineSpacing > 0 && showingFine ? max(0.0015, fineSpacing * 3) : 0.006
         let (lo, hi) = ReviewSceneView.worldBounds(node)
         center = (lo + hi) / 2
         size = hi - lo
@@ -305,7 +355,7 @@ struct ReviewView: View {
         content = node
         cameraToken += 1
         let span = max(size.x, max(size.y, size.z))
-        measure.markScale = max(0.3, min(4, span / 2))
+        measure.markScale = max(object ? 0.08 : 0.3, min(4, span / 2))
         loading = nil
     }
 
@@ -366,8 +416,46 @@ struct ReviewView: View {
     private func loadCloud(id: Int) {
         loading = "Preparando la nube…"
         engine.makeReviewData(mode: .real) { geo, _, pts in
+            guard id == loadID else { return }
             guard let geo else { loading = nil; return }
             show(SCNNode(geometry: geo), points: pts, tris: 0, id: id)
+        }
+    }
+
+    /// El objeto encuadrado a detalle. Mientras se arma (unos segundos) se ve la nube rápida recortada a la caja.
+    private func loadObject(id: Int) {
+        showingFine = false
+        content = nil
+        pickPoints = []
+        if let cloud = fine.cloud, material == nil || fine.request == material {
+            showFine(cloud, id: id)
+            return
+        }
+        guard let request = material else { loading = nil; return }
+        loading = nil
+        fine.build(request)
+        if engine.pointCount > 0 {
+            engine.makeReviewData(mode: .real, only: request.boxes) { geo, _, pts in
+                guard id == loadID, !showingFine, let geo else { return }
+                show(SCNNode(geometry: geo), points: pts, tris: 0, id: id)
+            }
+        }
+    }
+
+    private func showFine(_ cloud: FineCloud.Cloud, id: Int) {
+        if content == nil { loading = "Preparando la nube…" }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let geometry = CloudGeometry.make(cloud)
+            let points = CloudGeometry.pickPoints(cloud)
+            DispatchQueue.main.async {
+                guard id == loadID else { return }
+                guard let geometry else { loading = nil; return }
+                showingFine = true
+                fineCount = cloud.count
+                fineSpacing = cloud.spacing
+                show(SCNNode(geometry: geometry), points: points, tris: 0, id: id)
+                if DemoMode.isOn { DemoMode.markReady() }
+            }
         }
     }
 
@@ -375,10 +463,31 @@ struct ReviewView: View {
 
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Ancho × Largo × Alto").font(.caption).foregroundStyle(.secondary)
-            Text(String(format: "%.2f × %.2f × %.2f m", size.x, size.z, size.y))
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
+            if content != nil {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Ancho × Largo × Alto").font(.caption).foregroundStyle(.secondary)
+                        Text(source == .object ? CloudGeometry.sizeText(size)
+                             : String(format: "%.2f × %.2f × %.2f m", size.x, size.z, size.y))
+                            .font(.title3.weight(.semibold))
+                            .monospacedDigit()
+                    }
+                    Spacer(minLength: 8)
+                    if source == .object, showingFine, let url = fine.fileURL {
+                        ShareLink(item: url) {
+                            Label("Compartir", systemImage: "square.and.arrow.up")
+                                .labelStyle(.iconOnly)
+                                .font(.title3)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Compartir la nube del objeto")
+                    }
+                }
+            }
+            if source == .object && fine.phase == .running && !showingFine {
+                ProgressView(value: fine.progress)
+                Text("Armando el objeto a detalle: \(fine.stage)").font(.caption).monospacedDigit()
+            }
             Text(sourceNote).font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
@@ -392,9 +501,16 @@ struct ReviewView: View {
         case .final: return "Modelo final de la PC con fotos (\(triangles >= 1000 ? "\(triangles / 1000) mil" : "\(triangles)") triángulos). Es el más exacto para medir."
         case .live: return "Vista en vivo de la PC (resolución de 1 cm). Para medir con exactitud usa el modelo final."
         case .cloud:
-            return engine.pcCapture
-                ? "Mapa de recorrido del iPhone (un punto cada 2 cm). El modelo exacto lo crea la PC."
-                : "Nube rápida del iPhone (sin PC). Para medir con exactitud procesa en la PC."
+            if engine.pcCapture { return "Mapa de recorrido del iPhone (un punto cada 2 cm). El modelo exacto lo crea la PC." }
+            return hasObject ? "Nube rápida del iPhone. El objeto encuadrado se ve mejor en «Objeto a detalle»."
+                             : "Nube rápida del iPhone (sin PC). Encuadra un objeto para verlo a detalle."
+        case .object:
+            if showingFine {
+                let text = "Tu objeto encuadrado, reconstruido en el iPhone: \(CloudGeometry.countText(fineCount)), uno cada \(CloudGeometry.spacingText(fineSpacing))."
+                return fine.fileURL == nil ? text : text + " Ya quedó en Mis escaneos."
+            }
+            if case .failed(let why) = fine.phase { return why + (content == nil ? "" : " Se ve la nube rápida.") }
+            return content == nil ? "Tarda unos segundos. Puedes cerrar y volver." : "Mientras tanto, esta es la vista rápida."
         case nil: return ""
         }
     }
@@ -445,6 +561,8 @@ struct ReviewSceneView: UIViewRepresentable {
     let cameraToken: Int
     let points: [SIMD3<Float>]
     let measure: MeasureController
+    var minSpan: Float = 0.5          // un objeto chico se encuadra de cerca
+    var pickRadius: Float = 0.006     // radio que se promedia al tocar un punto para medir
 
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero)
@@ -484,6 +602,7 @@ struct ReviewSceneView: UIViewRepresentable {
 
     private func update(_ v: SCNView, _ c: Coordinator) {
         c.points = points
+        c.pickRadius = pickRadius
         c.measure = measure
         guard let holder = v.scene?.rootNode.childNode(withName: "holder", recursively: false) else { return }
         if c.content !== content {
@@ -506,7 +625,7 @@ struct ReviewSceneView: UIViewRepresentable {
     private func placeCamera(_ v: SCNView) {
         guard let camNode = v.scene?.rootNode.childNode(withName: "cam", recursively: false) else { return }
         let c = SCNVector3(center.x, center.y, center.z)
-        let span = max(0.5, max(size.x, max(size.y, size.z)))
+        let span = max(minSpan, max(size.x, max(size.y, size.z)))
         let dist = span * 1.3
         switch camera {
         case .perspective:
@@ -546,6 +665,7 @@ struct ReviewSceneView: UIViewRepresentable {
         var content: SCNNode?
         var cameraToken = -1
         var points: [SIMD3<Float>] = []
+        var pickRadius: Float = 0.006
         weak var measure: MeasureController?
         private var lastScaleCheck: TimeInterval = 0
         private var lastScale: Float = 0
@@ -553,7 +673,7 @@ struct ReviewSceneView: UIViewRepresentable {
         /// Punto 3D bajo el dedo: sobre la superficie del modelo (exacto) o, en la nube, el punto más cercano.
         func point(at p: CGPoint) -> SIMD3<Float>? {
             guard let v = view else { return nil }
-            if !points.isEmpty { return PointPicker.pick(at: p, in: v, points: points) }
+            if !points.isEmpty { return PointPicker.pick(at: p, in: v, points: points, smooth: pickRadius) }
             guard let content else { return nil }
             let hits = v.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue,
                                               .rootNode: content, .ignoreHiddenNodes: true])

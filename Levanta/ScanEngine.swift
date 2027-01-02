@@ -264,6 +264,8 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
     }
     /// Arma el modelo STEP en el iPhone a partir de las fotos y la profundidad grabadas.
     let modeler = PhoneModeler()
+    /// La nube a detalle del objeto encuadrado, armada en el iPhone con las fotos y la profundidad grabadas.
+    let fineCloud = FineCloudBuilder()
     /// El escaneo en curso se procesa en el iPhone: no se manda nada a la PC y todo se graba aquí. Solo en `queue`.
     private var activePhoneMode = false
     /// La cámara se queda en pausa mientras el iPhone arma el modelo (ahorra batería y memoria).
@@ -389,6 +391,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         let start = !isScanning
         isScanning = start
         if !start { guide = nil }
+        if start { fineCloud.cancel() }          // escanear tiene prioridad sobre armar la nube a detalle
         // (con flash, la exposición se fija después de que prende: ver updateTorch)
         if start && sharpCapture && !flashOnScan { CameraTuning.apply(sharp: true) }
         let phone = processMode == .phone
@@ -508,6 +511,22 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
+    /// Con qué armar la nube a detalle del escaneo en curso: su carpeta de tomas y las cajas encuadradas.
+    /// nil si no se encuadró nada o el iPhone no guardó fotos (conectado a la PC, las fotos se van a la PC).
+    func objectMaterial(_ done: @escaping (FineCloudBuilder.Request?) -> Void) {
+        let zones = focus.current()
+        queue.async {
+            self.persistZones(zones)
+            var request: FineCloudBuilder.Request?
+            if let dir = self.recorder.directory, self.recorder.count >= 5, !zones.isEmpty {
+                self.recorder.flush()          // que las últimas fotos ya estén en disco
+                request = FineCloudBuilder.Request(directory: dir, frames: self.recorder.count,
+                                                   boxes: zones.map { $0.box })
+            }
+            DispatchQueue.main.async { done(request) }
+        }
+    }
+
     func sendZones(_ zones: [FocusZone]) {
         guard link.isConnected else { return }
         if let d = FrameCodec.pack(kind: 6, header: ["zonas": zones.map { $0.json }, "solo": focus.onlyObject] as [String: Any]) { link.send(d, important: true) }
@@ -519,6 +538,7 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
         }
         isScanning = false
         measure.clear()
+        fineCloud.clear()
         focus.clear()
         pointCount = 0
         pointsNode.geometry = nil
@@ -1568,16 +1588,19 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
 
     /// Geometría y resumen para la revisión 3D fuera de la cámara.
     /// También devuelve los puntos confiables (para tocar y medir sobre ellos).
-    func makeReviewData(mode: ColorMode,
+    /// `only`: solo lo de adentro de estas cajas (la vista rápida de un objeto encuadrado).
+    func makeReviewData(mode: ColorMode, only: [CropBox] = [],
                         completion: @escaping (SCNGeometry?, CloudStats, [SIMD3<Float>]) -> Void) {
         queue.async {
             // más liviano: cada vez que se abre se arman copias de la nube; con millones de puntos eso, sumado a la
             // memoria del escaneo, cerraba la app. Aquí 800 mil puntos (la PC sigue recibiendo todo sin recorte).
             var result: (SCNGeometry?, CloudStats, [SIMD3<Float>])?
             autoreleasepool {
-                let geometry = self.buildGeometry(mode: mode, maxPoints: 800_000, pointSize: 4, maxRadius: 3)
+                let geometry = self.buildGeometry(mode: mode, maxPoints: 800_000, pointSize: 4, maxRadius: 3,
+                                                  only: only)
                 let stats = self.computeStats()
-                let pick = self.reliablePoints(maxPoints: 800_000)
+                var pick = self.reliablePoints(maxPoints: 800_000)
+                if !only.isEmpty { pick = pick.filter { ObjectCrop.contains(only, $0, margin: 0.008) } }
                 result = (geometry, stats, pick)
             }
             DispatchQueue.main.async {
@@ -1845,13 +1868,12 @@ final class ScanEngine: NSObject, ObservableObject, ARSessionDelegate {
             add(p, c, 2)
         }
         guard !verts.isEmpty else { return nil }
-        if overlay {
-            // SceneKit toma estos colores como lineales: se convierten para que se vean como en la leyenda / la escena
-            if coverage {
-                for k in cols.indices { cols[k] = Self.linearColor(cols[k]) }
-            } else {
-                for k in cols.indices { cols[k] = Self.liveColor(cols[k]) }
-            }
+        // SceneKit toma estos colores como lineales: se convierten para que se vean como en la leyenda / la escena
+        // (en Revisar 3D faltaba y todo salía deslavado)
+        if overlay && !coverage {
+            for k in cols.indices { cols[k] = Self.liveColor(cols[k]) }
+        } else {
+            for k in cols.indices { cols[k] = Self.linearColor(cols[k]) }
         }
 
         // tamaño real de cada capa (un poco más que la celda para que se toquen y no queden rendijas)

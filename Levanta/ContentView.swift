@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var demoViewer = false           // solo en el modo de demostración (capturas automáticas)
+    @State private var demoCloud = false            // ídem
     @State private var showHand = false
     @State private var settingsDetent: PresentationDetent = .medium
     /// Panel de abajo extendido o minimizado (minimizado solo queda el botón de escanear, sin fondo).
@@ -85,10 +86,13 @@ struct ContentView: View {
             if scene.hasPrefix("revision") { claudeRequest = ClaudeRequest(directory: nil) }
             if scene.hasPrefix("revisar") { review = ReviewRequest(model: nil) }
             demoViewer = scene == "visor"
+            demoCloud = scene == "visor-nube"
             showHand = scene == "mano"
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                DemoMode.markReady()
+            if !DemoMode.waitsForCloud {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    DemoMode.markReady()
+                }
             }
         }
         // la cámara de ARKit vuelve cuando la otra pantalla ya soltó la suya
@@ -99,6 +103,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $demoViewer) {
             StlViewerSheet(url: DemoMode.sampleSTL)
+        }
+        .sheet(isPresented: $demoCloud) {
+            if let source = DemoMode.objectCloudSource { CloudSheet(source: source) }
         }
         .onChange(of: scenePhase) { _, phase in
             // al volver de Ajustes (donde se pudo dar permiso a la cámara) se vuelve a revisar y a encender
@@ -201,7 +208,12 @@ struct ContentView: View {
 
             notices
 
+            if saving {
+                FineCloudBanner(builder: engine.fineCloud)
+            }
+
             bottomPanel
+                .disabled(saving)          // mientras se guarda no se puede volver a escanear ni borrar
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -529,19 +541,39 @@ struct ContentView: View {
             case .failure(let error):
                 engine.statusMessage = error.localizedDescription
             }
-            engine.finishRGBD { rgbd in
-                saving = false
-                switch rgbd {
-                case .success(let parts):
-                    if !parts.isEmpty {
-                        message += message.isEmpty ? "" : " · "
-                        message += parts.count == 1 ? "Paquete RGB-D listo" : "Paquete RGB-D en \(parts.count) partes"
-                    }
-                case .failure(let error):
-                    engine.statusMessage = "RGB-D: \(error.localizedDescription)"
+            // con un objeto encuadrado se arma a detalle antes de empaquetar (al empaquetar se borra la carpeta de fotos)
+            engine.objectMaterial { material in
+                guard let material else {
+                    packagePhotos(message)
+                    return
                 }
-                if !message.isEmpty { showToast(message) }
+                engine.fineCloud.build(material) { url in
+                    if url != nil {
+                        message = "Nube y objeto a detalle guardados"
+                    } else if case .failed(let why) = engine.fineCloud.phase {
+                        engine.statusMessage = "Objeto a detalle: \(why)"
+                    }
+                    packagePhotos(message)
+                }
             }
+        }
+    }
+
+    /// Último paso de «Guardar»: las fotos del escaneo en partes .zip para compartir.
+    private func packagePhotos(_ saved: String) {
+        engine.finishRGBD { rgbd in
+            var message = saved
+            saving = false
+            switch rgbd {
+            case .success(let parts):
+                if !parts.isEmpty {
+                    message += message.isEmpty ? "" : " · "
+                    message += parts.count == 1 ? "Paquete RGB-D listo" : "Paquete RGB-D en \(parts.count) partes"
+                }
+            case .failure(let error):
+                engine.statusMessage = "RGB-D: \(error.localizedDescription)"
+            }
+            if !message.isEmpty { showToast(message) }
         }
     }
 
@@ -667,10 +699,11 @@ struct ScansView: View {
     @Environment(\.dismiss) private var dismiss
     private let refresh = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
 
-    /// Modelo que se abre en el visor 3D de la app.
+    /// Modelo o nube que se abre en el visor 3D de la app.
     private struct ViewerItem: Identifiable {
         let id = UUID()
         let url: URL
+        var cloud: CloudSheet.Source? = nil       // nil: es un STL
     }
 
     /// Lo que se calcula de cada archivo fuera del hilo principal (medir una carpeta de fotos tarda).
@@ -828,6 +861,11 @@ struct ScansView: View {
         if kind == .frames {
             // carpeta de vistas: al tocarla se elige con cuánto detalle crear el modelo
             Menu {
+                if infos[url.path]?.hasBox == true {
+                    Button { viewing = ViewerItem(url: url, cloud: .frames(url)) } label: {
+                        Label("Ver el objeto a detalle", systemImage: "circle.grid.3x3.fill")
+                    }
+                }
                 Section("Crear el modelo STEP y STL") {
                     ForEach(StepDetail.available(hasBox: infos[url.path]?.hasBox ?? false,
                                                    onlyObject: infos[url.path]?.onlyObject ?? false)) { d in
@@ -844,10 +882,12 @@ struct ScansView: View {
                 }
             } label: {
                 rowLabel(url, accessory: AnyView(
-                    Text("Crear modelo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)))
+                    Text(infos[url.path]?.hasBox == true ? "Opciones" : "Crear modelo")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Crear modelo con las vistas de \(ScanName.title(url))")
+            .accessibilityLabel((infos[url.path]?.hasBox == true ? "Opciones de las vistas de " : "Crear modelo con las vistas de ")
+                                + ScanName.title(url))
         } else {
             HStack(spacing: 4) {
                 primaryButton(url, kind: kind)
@@ -867,6 +907,14 @@ struct ScansView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityHint("Abre el modelo en 3D")
+        } else if kind == .cloud {
+            Button {
+                viewing = ViewerItem(url: url, cloud: .file(url))
+            } label: {
+                rowLabel(url, accessory: AnyView(Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityHint("Abre la nube en 3D")
         } else {
             ShareLink(item: url) {
                 rowLabel(url, accessory: AnyView(Image(systemName: "square.and.arrow.up").font(.callout).foregroundStyle(.secondary)))
@@ -880,6 +928,11 @@ struct ScansView: View {
         Menu {
             if let stl = infos[url.path]?.stl ?? (kind == .stl ? url : nil) {
                 Button { viewing = ViewerItem(url: stl) } label: { Label("Ver en 3D", systemImage: "view.3d") }
+            }
+            if kind == .cloud {
+                Button { viewing = ViewerItem(url: url, cloud: .file(url)) } label: {
+                    Label("Ver en 3D", systemImage: "view.3d")
+                }
             }
             if kind == .step {
                 Button {
@@ -1039,8 +1092,12 @@ struct ScansView: View {
                     Button("Cerrar") { dismiss() }
                 }
             }
-            .sheet(item: $viewing) { item in
-                StlViewerSheet(url: item.url)
+            .sheet(item: $viewing, onDismiss: { reload() }) { item in
+                if let source = item.cloud {
+                    CloudSheet(source: source)
+                } else {
+                    StlViewerSheet(url: item.url)
+                }
             }
             .confirmationDialog("¿Borrar este escaneo del iPhone?",
                                 isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),

@@ -203,7 +203,8 @@ enum FrameCodec {
             let raw = data.subdata(in: vEnd..<cEnd)
             var floats = [Float](repeating: 0, count: nv * 3)
             raw.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
-                for k in 0..<(nv * 3) { floats[k] = Float(p[k]) / 255 }
+                // SceneKit toma el color por vértice como lineal: sin convertirlo se veía deslavado
+                for k in 0..<(nv * 3) { floats[k] = CloudGeometry.linear[Int(p[k])] }
             }
             let cData = floats.withUnsafeBufferPointer { Data(buffer: $0) }
             sources.append(SCNGeometrySource(data: cData, semantic: .color, vectorCount: nv,
